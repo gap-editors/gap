@@ -49,7 +49,6 @@ pub async fn start_shell(
         // Create the shell channel
         let channel = ssh.with_session(|session, _sftp| {
             let mut ch = session.channel_session()?;
-            // Use xterm-256color for better compatibility with programs like btop
             ch.request_pty("xterm-256color", None, Some((cols, rows, 0, 0)))?;
             ch.shell()?;
             Ok(ch)
@@ -67,7 +66,7 @@ pub async fn start_shell(
             shells.insert(sid.clone(), ShellSession { write_tx });
         }
 
-        // Spawn reader thread - this will be the ONLY thread accessing this channel
+        // Spawn reader thread
         let read_sid = sid.clone();
         let read_app = app;
         let read_manager = shell_manager;
@@ -103,14 +102,27 @@ pub async fn start_shell(
                     break;
                 }
 
-                // Set a short read timeout on the session
-                ssh_ref.with_session(|session, _| {
-                    session.set_timeout(20); // 20ms timeout
-                    Ok::<(), AppError>(())
-                }).ok();
+                // Hold session lock for the entire timeout + read operation
+                // This prevents other operations from being affected by our short timeout
+                let read_result = {
+                    let guard = ssh_ref.session.lock().unwrap();
+                    if let Some(inner) = guard.as_ref() {
+                        // Set short timeout just for this read
+                        inner.session.set_timeout(20);
 
-                // Try to read
-                match channel.read(&mut buf) {
+                        // Read (may block for up to 20ms)
+                        let result = channel.read(&mut buf);
+
+                        // Reset timeout immediately
+                        inner.session.set_timeout(0);
+
+                        result
+                    } else {
+                        break; // Session closed
+                    }
+                };
+
+                match read_result {
                     Ok(0) => {
                         // EOF
                         let _ = read_app.emit("shell-closed", serde_json::json!({
@@ -119,10 +131,13 @@ pub async fn start_shell(
                         break;
                     }
                     Ok(n) => {
-                        // Got data - emit as base64 to handle binary data properly
+                        // Got data - emit as base64
                         let _ = read_app.emit("shell-output", serde_json::json!({
                             "shell_id": read_sid,
-                            "data": base64::Engine::encode(&base64::engine::general_purpose::STANDARD, &buf[..n]),
+                            "data": base64::Engine::encode(
+                                &base64::engine::general_purpose::STANDARD,
+                                &buf[..n]
+                            ),
                         }));
                     }
                     Err(ref e) if e.kind() == std::io::ErrorKind::TimedOut
@@ -139,12 +154,6 @@ pub async fn start_shell(
                     }
                 }
             }
-
-            // Reset timeout
-            ssh_ref.with_session(|session, _| {
-                session.set_timeout(0);
-                Ok::<(), AppError>(())
-            }).ok();
 
             // Cleanup
             if let Ok(mut shells) = read_manager.shells.write() {
