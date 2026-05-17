@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback, useEffect, useRef } from 'react';
 import { ActivityBar } from './activity-bar';
 import { TitleBar } from './title-bar';
 import { StatusBar } from './status-bar';
@@ -27,6 +27,13 @@ export function MainLayout() {
   const [settingsDialogOpen, setSettingsDialogOpen] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
 
+  // Sidebar resize state
+  const [sidebarWidth, setSidebarWidth] = useState(250);
+  const [terminalHeight, setTerminalHeight] = useState(200);
+  const [isResizingSidebar, setIsResizingSidebar] = useState(false);
+  const [isResizingTerminal, setIsResizingTerminal] = useState(false);
+  const containerRef = useRef<HTMLDivElement>(null);
+
   const handleNewConnection = useCallback(() => {
     setEditingConnection(null);
     setConnectionDialogOpen(true);
@@ -37,19 +44,16 @@ export function MainLayout() {
     setConnectionDialogOpen(true);
   }, []);
 
-  // Settings dialog via custom event
   const handleOpenSettings = useCallback(() => {
     setSettingsDialogOpen(true);
   }, []);
 
-  // Register event listeners
   useEffect(() => {
     const handler = () => handleOpenSettings();
     window.addEventListener('open-settings', handler);
     return () => window.removeEventListener('open-settings', handler);
   }, [handleOpenSettings]);
 
-  // Auto-load directory on connection
   useEffect(() => {
     const unsub = useConnectionStore.subscribe((state, prev) => {
       if (state.connectionState?.status === 'connected' && prev.connectionState?.status !== 'connected') {
@@ -62,7 +66,45 @@ export function MainLayout() {
     return unsub;
   }, [loadDirectory]);
 
-  // Drag and drop handlers
+  // Sidebar resize handlers
+  const handleSidebarMouseDown = useCallback((e: React.MouseEvent) => {
+    e.preventDefault();
+    setIsResizingSidebar(true);
+  }, []);
+
+  const handleTerminalMouseDown = useCallback((e: React.MouseEvent) => {
+    e.preventDefault();
+    setIsResizingTerminal(true);
+  }, []);
+
+  useEffect(() => {
+    const handleMouseMove = (e: MouseEvent) => {
+      if (isResizingSidebar) {
+        const newWidth = Math.max(150, Math.min(500, e.clientX - 48)); // 48 is activity bar width
+        setSidebarWidth(newWidth);
+      }
+      if (isResizingTerminal && containerRef.current) {
+        const containerRect = containerRef.current.getBoundingClientRect();
+        const newHeight = Math.max(100, Math.min(500, containerRect.bottom - e.clientY));
+        setTerminalHeight(newHeight);
+      }
+    };
+
+    const handleMouseUp = () => {
+      setIsResizingSidebar(false);
+      setIsResizingTerminal(false);
+    };
+
+    if (isResizingSidebar || isResizingTerminal) {
+      document.addEventListener('mousemove', handleMouseMove);
+      document.addEventListener('mouseup', handleMouseUp);
+      return () => {
+        document.removeEventListener('mousemove', handleMouseMove);
+        document.removeEventListener('mouseup', handleMouseUp);
+      };
+    }
+  }, [isResizingSidebar, isResizingTerminal]);
+
   const handleDragOver = useCallback((e: React.DragEvent) => {
     e.preventDefault();
     e.stopPropagation();
@@ -101,9 +143,19 @@ export function MainLayout() {
       }
     }
 
-    // Refresh file list after upload
     useFileExplorerStore.getState().refresh();
   }, [connectionState]);
+
+  const renderSidebarContent = () => {
+    if (activePanel === 0) return <FileExplorer />;
+    if (activePanel === 1) return <SearchPanel />;
+    return (
+      <ConnectionSidebar
+        onNewConnection={handleNewConnection}
+        onEditConnection={handleEditConnection}
+      />
+    );
+  };
 
   return (
     <div
@@ -114,34 +166,47 @@ export function MainLayout() {
     >
       <TitleBar />
 
-      <div className="flex-1 min-h-0 relative flex">
+      <div className="flex-1 min-h-0 relative flex" ref={containerRef}>
         {/* Activity Bar */}
         <ActivityBar />
 
         {/* Sidebar */}
         {sidebarVisible && (
-          <div className="w-64 bg-zinc-950 border-r border-border flex-shrink-0">
-            {activePanel === 0 && <FileExplorer />}
-            {activePanel === 1 && <SearchPanel />}
-            {activePanel === 2 && (
-              <ConnectionSidebar
-                onNewConnection={handleNewConnection}
-                onEditConnection={handleEditConnection}
-              />
-            )}
-          </div>
+          <>
+            <div
+              className="flex-shrink-0 h-full bg-zinc-950 border-r border-border overflow-hidden"
+              style={{ width: sidebarWidth }}
+            >
+              {renderSidebarContent()}
+            </div>
+            <div
+              className="w-1 bg-transparent hover:bg-blue-500/50 transition-colors cursor-col-resize flex-shrink-0"
+              onMouseDown={handleSidebarMouseDown}
+            />
+          </>
         )}
 
-        {/* Main content area */}
-        <div className="flex-1 flex flex-col min-w-0">
+        {/* Main content */}
+        <div className="flex-1 flex flex-col min-w-0 min-h-0">
+          {/* Editor area */}
           <div className="flex-1 min-h-0">
             <EditorArea />
           </div>
 
+          {/* Terminal */}
           {terminalVisible && (
-            <div className="h-64 border-t border-border">
-              <TerminalPanel />
-            </div>
+            <>
+              <div
+                className="h-1 bg-transparent hover:bg-blue-500/50 transition-colors cursor-row-resize"
+                onMouseDown={handleTerminalMouseDown}
+              />
+              <div
+                className="flex-shrink-0 border-t border-border"
+                style={{ height: terminalHeight }}
+              >
+                <TerminalPanel />
+              </div>
+            </>
           )}
         </div>
 
@@ -151,7 +216,6 @@ export function MainLayout() {
 
       <StatusBar />
 
-      {/* Dialogs */}
       <ConnectionDialog
         open={connectionDialogOpen}
         onOpenChange={setConnectionDialogOpen}

@@ -5,7 +5,7 @@ import type { TerminalSession } from '@/types/terminal';
 
 interface ShellOutputEvent {
   shell_id: string;
-  data: string;
+  data: string; // base64 encoded
 }
 
 interface ShellClosedEvent {
@@ -15,24 +15,39 @@ interface ShellClosedEvent {
 interface TerminalStore {
   sessions: TerminalSession[];
   activeSessionId: string | null;
-  shellDataCallbacks: Map<string, (data: string) => void>;
+  shellDataCallbacks: Map<string, (data: Uint8Array) => void>;
+  error: string | null;
 
   createSession: () => Promise<void>;
   closeSession: (id: string) => void;
   activateSession: (id: string) => void;
   resizeSession: (id: string, cols: number, rows: number) => void;
   writeToSession: (id: string, data: string) => void;
-  registerDataCallback: (shellId: string, cb: (data: string) => void) => void;
+  registerDataCallback: (shellId: string, cb: (data: Uint8Array) => void) => void;
   unregisterDataCallback: (shellId: string) => void;
+}
+
+// Decode base64 to Uint8Array
+function decodeBase64(base64: string): Uint8Array {
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes;
 }
 
 export const useTerminalStore = create<TerminalStore>((set, get) => ({
   sessions: [],
   activeSessionId: null,
   shellDataCallbacks: new Map(),
+  error: null,
 
   createSession: async () => {
+    set({ error: null });
+
     try {
+      // Start shell on the remote server
       const shellId = await invoke<string>('start_shell', { cols: 80, rows: 24 });
       const id = crypto.randomUUID();
       const session: TerminalSession = {
@@ -48,24 +63,31 @@ export const useTerminalStore = create<TerminalStore>((set, get) => ({
         activeSessionId: id,
       }));
     } catch (e) {
+      const errMsg = e && typeof e === 'object' && 'message' in e
+        ? String((e as { message: string }).message)
+        : String(e);
+      set({ error: errMsg });
       console.error('Failed to create terminal session:', e);
     }
   },
 
   closeSession: (id: string) => {
-    const { sessions, activeSessionId } = get();
+    const { sessions, activeSessionId, shellDataCallbacks } = get();
     const session = sessions.find((s) => s.id === id);
     if (session) {
+      // Close shell on remote server
       invoke('close_shell', { shellId: session.shellId }).catch(() => {});
-      const { shellDataCallbacks } = get();
-      shellDataCallbacks.delete(session.shellId);
+      // Remove callback
+      const newMap = new Map(shellDataCallbacks);
+      newMap.delete(session.shellId);
+      set({ shellDataCallbacks: newMap });
     }
 
     const newSessions = sessions.filter((s) => s.id !== id);
     let newActiveId = activeSessionId;
     if (activeSessionId === id) {
-      const idx = sessions.findIndex((s) => s.id === id);
       if (newSessions.length > 0) {
+        const idx = sessions.findIndex((s) => s.id === id);
         newActiveId = newSessions[Math.min(idx, newSessions.length - 1)].id;
       } else {
         newActiveId = null;
@@ -86,12 +108,14 @@ export const useTerminalStore = create<TerminalStore>((set, get) => ({
 
   writeToSession: (id: string, data: string) => {
     const session = get().sessions.find((s) => s.id === id);
-    if (session) {
-      invoke('write_stdin', { shellId: session.shellId, data }).catch(() => {});
+    if (session && session.isConnected) {
+      invoke('write_stdin', { shellId: session.shellId, data }).catch((e) => {
+        console.error('Failed to write to terminal:', e);
+      });
     }
   },
 
-  registerDataCallback: (shellId: string, cb: (data: string) => void) => {
+  registerDataCallback: (shellId: string, cb: (data: Uint8Array) => void) => {
     const { shellDataCallbacks } = get();
     const newMap = new Map(shellDataCallbacks);
     newMap.set(shellId, cb);
@@ -117,20 +141,31 @@ export async function initTerminalListener() {
     const { shellDataCallbacks } = useTerminalStore.getState();
     const cb = shellDataCallbacks.get(shell_id);
     if (cb) {
-      cb(data);
+      try {
+        // Decode base64 to Uint8Array
+        const decoded = decodeBase64(data);
+        cb(decoded);
+      } catch (e) {
+        console.error('Error in terminal data callback:', e);
+      }
     }
   });
 
   await listen<ShellClosedEvent>('shell-closed', (event) => {
     const { shell_id } = event.payload;
-    const { sessions } = useTerminalStore.getState();
+    const { sessions, shellDataCallbacks } = useTerminalStore.getState();
     const session = sessions.find((s) => s.shellId === shell_id);
     if (session) {
+      // Update session as disconnected
       useTerminalStore.setState((state) => ({
         sessions: state.sessions.map((s) =>
           s.id === session.id ? { ...s, isConnected: false } : s
         ),
       }));
+      // Remove callback
+      const newMap = new Map(shellDataCallbacks);
+      newMap.delete(shell_id);
+      useTerminalStore.setState({ shellDataCallbacks: newMap });
     }
   });
 }

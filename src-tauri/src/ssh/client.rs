@@ -1,4 +1,5 @@
 use std::net::TcpStream;
+use std::os::unix::io::AsRawFd;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
@@ -40,10 +41,11 @@ pub struct ConnectionEvent {
     pub current_path: Option<String>,
 }
 
-struct SSHSession {
-    session: Session,
-    sftp: ssh2::Sftp,
+pub struct SSHSession {
+    pub session: Session,
+    pub sftp: ssh2::Sftp,
     _tcp: TcpStream,
+    pub tcp_fd: i32, // Store the file descriptor for polling
 }
 
 // SAFETY: SSHSession is only ever accessed through a std::sync::Mutex,
@@ -55,7 +57,7 @@ unsafe impl Send for SSHSession {}
 unsafe impl Sync for SSHSession {}
 
 pub struct SSHState {
-    session: Mutex<Option<SSHSession>>,
+    pub session: Mutex<Option<SSHSession>>,
     config: Mutex<Option<ConnectionConfig>>,
     cancel_token: AtomicBool,
     active_transfers: Mutex<Vec<String>>,
@@ -337,6 +339,9 @@ pub fn do_connect(
         .sftp()
         .map_err(|e| AppError::Ssh(format!("SFTP init failed: {}", e)))?;
 
+    // Get the TCP file descriptor for polling
+    let tcp_fd = tcp.as_raw_fd();
+
     // Store session
     {
         let mut guard = state
@@ -347,6 +352,7 @@ pub fn do_connect(
             session,
             sftp,
             _tcp: tcp,
+            tcp_fd,
         });
     }
 

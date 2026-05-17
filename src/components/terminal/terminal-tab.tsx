@@ -29,6 +29,9 @@ export function TerminalTab({ session, isActive }: TerminalTabProps) {
       cursorBlink: defaultTerminalSettings.cursorBlink,
       cursorStyle: defaultTerminalSettings.cursorStyle,
       allowProposedApi: true,
+      // Enable features for programs like btop
+      allowTransparency: false,
+      scrollback: 10000,
     });
 
     const fitAddon = new FitAddon();
@@ -45,7 +48,7 @@ export function TerminalTab({ session, isActive }: TerminalTabProps) {
       // Element might not be visible yet
     }
 
-    // Handle terminal input
+    // Handle terminal input - send to SSH
     xterm.onData((data) => {
       writeToSession(session.id, data);
     });
@@ -55,14 +58,22 @@ export function TerminalTab({ session, isActive }: TerminalTabProps) {
       resizeSession(session.id, cols, rows);
     });
 
-    // Register callback for incoming data
-    const dataCallback = (data: string) => {
-      xterm.write(data);
+    // Register callback for incoming data (binary data as Uint8Array)
+    const dataCallback = (data: Uint8Array) => {
+      if (xtermRef.current) {
+        // xterm.js can write Uint8Array directly
+        xtermRef.current.write(data);
+      }
     };
     registerDataCallback(session.shellId, dataCallback);
 
     xtermRef.current = xterm;
     fitAddonRef.current = fitAddon;
+
+    // Focus when ready
+    setTimeout(() => {
+      xterm.focus();
+    }, 100);
 
     return () => {
       unregisterDataCallback(session.shellId);
@@ -70,7 +81,7 @@ export function TerminalTab({ session, isActive }: TerminalTabProps) {
       xtermRef.current = null;
       fitAddonRef.current = null;
     };
-  }, [session.shellId]); // Only re-create when shellId changes
+  }, [session.shellId, session.id, writeToSession, resizeSession, registerDataCallback, unregisterDataCallback]);
 
   // Fit terminal when becoming active
   useEffect(() => {
@@ -80,6 +91,10 @@ export function TerminalTab({ session, isActive }: TerminalTabProps) {
       } catch {
         // Ignore fit errors
       }
+    }
+    // Focus when active
+    if (isActive && xtermRef.current) {
+      xtermRef.current.focus();
     }
   }, [isActive]);
 
@@ -108,8 +123,13 @@ export function TerminalTab({ session, isActive }: TerminalTabProps) {
     <div
       className="h-full w-full bg-[#1E1E1E]"
       style={{ display: isActive ? 'block' : 'none' }}
+      onClick={() => {
+        if (xtermRef.current) {
+          xtermRef.current.focus();
+        }
+      }}
     >
-      <div ref={terminalRef} className="h-full w-full" />
+      <div ref={terminalRef} className="h-full w-full p-1" />
     </div>
   );
 }
