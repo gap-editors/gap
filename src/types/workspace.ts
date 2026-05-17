@@ -1,0 +1,41 @@
+export interface Workspace {
+  id: string;
+  name: string;
+  connectionId?: string;
+  rootPath?: string;
+  recentFiles: string[];
+  settings: Record<string, unknown>;
+  lastOpened?: string;
+  createdAt?: string;
+}
+
+export interface LayoutState {
+  sidebarWidth: number;
+  sidebarVisible: boolean;
+  terminalHeight: number;
+  terminalVisible: boolean;
+  activityBarWidth: number;
+  activityBarVisible: boolean;
+  panelHeight: number;
+  panelVisible: boolean;
+  activePanel: number;
+}
+
+export const defaultLayoutState: LayoutState = {
+  sidebarWidth: 250,
+  sidebarVisible: true,
+  terminalHeight: 200,
+  terminalVisible: true,
+  activityBarWidth: 48,
+  activityBarVisible: true,
+  panelHeight: 200,
+  panelVisible: false,
+  activePanel: 0,
+};
+
+export const LayoutConstraints = {
+  minSidebarWidth: 150,
+  maxSidebarWidth: 600,
+  minTerminalHeight: 100,
+  maxTerminalHeight: 600,
+} as const;
