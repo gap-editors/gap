@@ -10,7 +10,6 @@ const panels = [
 
 export function ActivityBar() {
   const { activePanel, sidebarVisible, togglePanel } = useLayoutStore();
-  const settingsOpen = useLayoutStore((s) => s._settingsOpen);
 
   return (
     <div className="flex flex-col items-center w-12 bg-zinc-950 border-r border-border py-1">

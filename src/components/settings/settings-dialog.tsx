@@ -66,7 +66,7 @@ export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
                   <Label>Font Size</Label>
                   <Select
                     value={String(settings.editor.fontSize)}
-                    onValueChange={(v) => updateEditorSettings({ fontSize: parseInt(v) })}
+                    onValueChange={(v) => updateEditorSettings({ fontSize: parseInt(v ?? '14') })}
                   >
                     <SelectTrigger className="bg-background border-border">
                       <SelectValue />
@@ -83,7 +83,7 @@ export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
                   <Label>Tab Size</Label>
                   <Select
                     value={String(settings.editor.tabSize)}
-                    onValueChange={(v) => updateEditorSettings({ tabSize: parseInt(v) })}
+                    onValueChange={(v) => updateEditorSettings({ tabSize: parseInt(v ?? '4') })}
                   >
                     <SelectTrigger className="bg-background border-border">
                       <SelectValue />

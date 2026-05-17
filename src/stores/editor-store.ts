@@ -84,7 +84,7 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
     try {
       // Check if file is text
       const typeInfo = await invoke<FileTypeInfo>('detect_file_type', { path: filePath });
-      if (!typeInfo.can_open) {
+      if (!typeInfo.canOpen) {
         set((state) => ({
           tabs: state.tabs.map((t) =>
             t.id === id

@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import type { FileTransfer, FileTransferDirection, FileTransferStatus } from '@/types/file';
+import type { FileTransfer, FileTransferStatus } from '@/types/file';
 
 interface TransferProgressEvent {
   transfer_id: string;
@@ -19,7 +19,7 @@ interface FileTransferStore {
   clearCompleted: () => void;
 }
 
-export const useFileTransferStore = create<FileTransferStore>((set, get) => ({
+export const useFileTransferStore = create<FileTransferStore>((set) => ({
   transfers: [],
 
   uploadFile: async (localPath: string, remotePath: string) => {

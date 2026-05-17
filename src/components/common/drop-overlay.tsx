@@ -1,5 +1,4 @@
 import { Upload } from 'lucide-react';
-import { cn } from '@/lib/utils';
 
 interface DropOverlayProps {
   isDragging: boolean;

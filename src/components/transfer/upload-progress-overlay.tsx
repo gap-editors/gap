@@ -1,8 +1,7 @@
-import { Upload, Download, Check, X, AlertCircle, Ban } from 'lucide-react';
+import { Upload, Download, X } from 'lucide-react';
 import { useFileTransferStore } from '@/stores/file-transfer-store';
 import { Progress } from '@/components/ui/progress';
 import { formatBytes, getTransferSpeed } from '@/types/file';
-import { cn } from '@/lib/utils';
 
 export function UploadProgressOverlay() {
   const { transfers, cancelTransfer, removeTransfer } = useFileTransferStore();

@@ -1,7 +1,6 @@
 import { Plus, Loader2, Unplug, Trash2, Pencil } from 'lucide-react';
 import { useConnectionStore } from '@/stores/connection-store';
 import { cn } from '@/lib/utils';
-import { Badge } from '@/components/ui/badge';
 import type { ConnectionConfig } from '@/types/connection';
 
 interface ConnectionSidebarProps {

@@ -24,18 +24,18 @@ pub fn run() {
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_shell::init())
-        .manage(Arc::new(AppState {
+        .manage(AppState {
             ssh: Arc::new(SSHState::new()),
             storage: Arc::new(StorageState::new()),
             shell_manager: Arc::new(ShellManager::new()),
-        }))
+        })
         .setup(|app| {
             let app_data_dir = app
                 .path()
                 .app_data_dir()
                 .expect("failed to resolve app data dir");
 
-            let state = app.state::<Arc<AppState>>();
+            let state = app.state::<AppState>();
             state
                 .storage
                 .set_config_dir(app_data_dir)

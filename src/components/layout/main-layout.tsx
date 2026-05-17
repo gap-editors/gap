@@ -1,5 +1,4 @@
-import { useState, useCallback } from 'react';
-import { Panel, PanelGroup, PanelResizeHandle } from 'react-resizable-panels';
+import { useState, useCallback, useEffect } from 'react';
 import { ActivityBar } from './activity-bar';
 import { TitleBar } from './title-bar';
 import { StatusBar } from './status-bar';
@@ -44,14 +43,14 @@ export function MainLayout() {
   }, []);
 
   // Register event listeners
-  useState(() => {
+  useEffect(() => {
     const handler = () => handleOpenSettings();
     window.addEventListener('open-settings', handler);
     return () => window.removeEventListener('open-settings', handler);
-  });
+  }, [handleOpenSettings]);
 
   // Auto-load directory on connection
-  useState(() => {
+  useEffect(() => {
     const unsub = useConnectionStore.subscribe((state, prev) => {
       if (state.connectionState?.status === 'connected' && prev.connectionState?.status !== 'connected') {
         const path = state.connectionState.currentPath;
@@ -61,7 +60,7 @@ export function MainLayout() {
       }
     });
     return unsub;
-  });
+  }, [loadDirectory]);
 
   // Drag and drop handlers
   const handleDragOver = useCallback((e: React.DragEvent) => {
@@ -93,8 +92,11 @@ export function MainLayout() {
 
     for (let i = 0; i < files.length; i++) {
       const file = files[i];
+      // @ts-ignore - path is available in Tauri
       if (file.path) {
+        // @ts-ignore
         const remotePath = `${currentPath}/${file.name}`;
+        // @ts-ignore
         await uploadFile(file.path, remotePath);
       }
     }
@@ -112,50 +114,36 @@ export function MainLayout() {
     >
       <TitleBar />
 
-      <div className="flex-1 min-h-0 relative">
-        <PanelGroup direction="horizontal" autoSaveId="main-layout">
-          {/* Activity Bar */}
-          <Panel defaultSize={3} minSize={3} maxSize={3} className="!flex-grow-0 !flex-shrink-0">
-            <ActivityBar />
-          </Panel>
+      <div className="flex-1 min-h-0 relative flex">
+        {/* Activity Bar */}
+        <ActivityBar />
 
-          {/* Sidebar */}
-          {sidebarVisible && (
-            <>
-              <Panel defaultSize={18} minSize={12} maxSize={35}>
-                <div className="h-full bg-zinc-950 border-r border-border">
-                  {activePanel === 0 && <FileExplorer />}
-                  {activePanel === 1 && <SearchPanel />}
-                  {activePanel === 2 && (
-                    <ConnectionSidebar
-                      onNewConnection={handleNewConnection}
-                      onEditConnection={handleEditConnection}
-                    />
-                  )}
-                </div>
-              </Panel>
-              <PanelResizeHandle className="w-px bg-border hover:bg-blue-500/50 transition-colors" />
-            </>
+        {/* Sidebar */}
+        {sidebarVisible && (
+          <div className="w-64 bg-zinc-950 border-r border-border flex-shrink-0">
+            {activePanel === 0 && <FileExplorer />}
+            {activePanel === 1 && <SearchPanel />}
+            {activePanel === 2 && (
+              <ConnectionSidebar
+                onNewConnection={handleNewConnection}
+                onEditConnection={handleEditConnection}
+              />
+            )}
+          </div>
+        )}
+
+        {/* Main content area */}
+        <div className="flex-1 flex flex-col min-w-0">
+          <div className="flex-1 min-h-0">
+            <EditorArea />
+          </div>
+
+          {terminalVisible && (
+            <div className="h-64 border-t border-border">
+              <TerminalPanel />
+            </div>
           )}
-
-          {/* Main content area */}
-          <Panel>
-            <PanelGroup direction="vertical" autoSaveId="editor-terminal">
-              <Panel defaultSize={65} minSize={20}>
-                <EditorArea />
-              </Panel>
-
-              {terminalVisible && (
-                <>
-                  <PanelResizeHandle className="h-px bg-border hover:bg-blue-500/50 transition-colors" />
-                  <Panel defaultSize={35} minSize={15}>
-                    <TerminalPanel />
-                  </Panel>
-                </>
-              )}
-            </PanelGroup>
-          </Panel>
-        </PanelGroup>
+        </div>
 
         <DropOverlay isDragging={isDragging} />
         <UploadProgressOverlay />

@@ -126,7 +126,7 @@ export async function initTerminalListener() {
     const { sessions } = useTerminalStore.getState();
     const session = sessions.find((s) => s.shellId === shell_id);
     if (session) {
-      set((state) => ({
+      useTerminalStore.setState((state) => ({
         sessions: state.sessions.map((s) =>
           s.id === session.id ? { ...s, isConnected: false } : s
         ),

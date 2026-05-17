@@ -106,8 +106,22 @@ export function ConnectionDialog({ open, onOpenChange, editConfig }: ConnectionD
 
       await connect(config);
       onOpenChange(false);
-    } catch (e) {
-      setError(String(e));
+    } catch (e: unknown) {
+      // Tauri returns AppError as { kind: string, message: string }
+      let errMsg: string;
+      if (typeof e === 'string') {
+        errMsg = e;
+      } else if (e && typeof e === 'object') {
+        const errObj = e as Record<string, unknown>;
+        if (typeof errObj.message === 'string') {
+          errMsg = errObj.message;
+        } else {
+          errMsg = JSON.stringify(e);
+        }
+      } else {
+        errMsg = String(e);
+      }
+      setError(errMsg);
     } finally {
       setIsConnecting(false);
     }

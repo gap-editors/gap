@@ -1,5 +1,4 @@
 import { useConnectionStore } from '@/stores/connection-store';
-import { cn } from '@/lib/utils';
 import { Terminal, Folder } from 'lucide-react';
 import { useLayoutStore } from '@/stores/layout-store';
 

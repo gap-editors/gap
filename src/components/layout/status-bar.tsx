@@ -1,6 +1,4 @@
 import { useConnectionStore } from '@/stores/connection-store';
-import { useLayoutStore } from '@/stores/layout-store';
-import { cn } from '@/lib/utils';
 
 export function StatusBar() {
   const connectionState = useConnectionStore((s) => s.connectionState);

@@ -1,13 +1,11 @@
 import { Code2, Save } from 'lucide-react';
 import { useEditorStore } from '@/stores/editor-store';
-import { useSettingsStore } from '@/stores/settings-store';
 import { EditorTabs } from './editor-tabs';
 import { MonacoEditorWrapper } from './monaco-editor-wrapper';
 import { Badge } from '@/components/ui/badge';
 
 export function EditorArea() {
   const { tabs, activeTabId, saveCurrentFile } = useEditorStore();
-  const settings = useSettingsStore((s) => s.settings.editor);
 
   const activeTab = tabs.find((t) => t.id === activeTabId);
 

@@ -1,4 +1,4 @@
-import { useRef, useEffect, useCallback } from 'react';
+import { useRef, useCallback } from 'react';
 import Editor, { type OnMount } from '@monaco-editor/react';
 import { useEditorStore } from '@/stores/editor-store';
 import { useSettingsStore } from '@/stores/settings-store';
@@ -16,7 +16,7 @@ export function MonacoEditorWrapper({ tab }: MonacoEditorWrapperProps) {
   const handleEditorMount: OnMount = useCallback((editor) => {
     editorRef.current = editor;
 
-    editor.onDidChangeCursorPosition((e) => {
+    editor.onDidChangeCursorPosition(() => {
       // Could update cursor position in store if needed
     });
   }, []);

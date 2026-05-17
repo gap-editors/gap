@@ -2,17 +2,32 @@ export type FileNodeType = 'file' | 'directory' | 'symlink' | 'unknown';
 export type FileTransferDirection = 'upload' | 'download';
 export type FileTransferStatus = 'pending' | 'inProgress' | 'completed' | 'failed' | 'cancelled';
 
+// Matches Rust FileEntry with #[serde(rename_all = "camelCase")]
+export interface FileEntry {
+  name: string;
+  path: string;
+  isDir: boolean;
+  isFile: boolean;
+  isSymlink: boolean;
+  size: number;
+  modified?: number;
+  permissions?: number;
+  uid?: number;
+  gid?: number;
+}
+
 export interface FileNode {
   name: string;
   path: string;
+  isDir: boolean;
+  isFile: boolean;
+  isSymlink: boolean;
   type: FileNodeType;
   size: number;
-  modifiedTime?: string;
-  createdTime?: string;
-  permissions?: string;
-  owner?: string;
-  group?: string;
-  symlinkTarget?: string;
+  modified?: number;
+  permissions?: number;
+  uid?: number;
+  gid?: number;
   isExpanded?: boolean;
   isLoading?: boolean;
   children?: FileNode[];

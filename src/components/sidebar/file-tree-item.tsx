@@ -1,5 +1,5 @@
 import { cn } from '@/lib/utils';
-import { File, Folder, FolderOpen, ChevronRight, Loader2 } from 'lucide-react';
+import { File, Folder, FolderOpen, ChevronRight } from 'lucide-react';
 import type { FileNode } from '@/types/file';
 import { useFileExplorerStore } from '@/stores/file-explorer-store';
 import {
@@ -20,7 +20,7 @@ export function FileTreeItem({ node, level, onFileClick }: FileTreeItemProps) {
   const { expandedPaths, toggleExpanded, selectedPath, selectPath } = useFileExplorerStore();
   const isExpanded = expandedPaths.has(node.path);
   const isSelected = selectedPath === node.path;
-  const isDir = node.type === 'directory';
+  const isDir = node.isDir;
 
   const handleClick = () => {
     selectPath(node.path);
@@ -44,28 +44,26 @@ export function FileTreeItem({ node, level, onFileClick }: FileTreeItemProps) {
 
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <div
-          className={cn(
-            'flex items-center gap-1 py-0.5 pr-2 cursor-pointer hover:bg-accent/50 text-sm group',
-            isSelected && 'bg-accent text-accent-foreground'
-          )}
-          style={{ paddingLeft: `${level * 12 + 8}px` }}
-          onClick={handleClick}
-        >
-          {isDir ? (
-            <ChevronRight
-              className={cn(
-                'w-3.5 h-3.5 shrink-0 transition-transform text-muted-foreground',
-                isExpanded && 'rotate-90'
-              )}
-            />
-          ) : (
-            <span className="w-3.5 shrink-0" />
-          )}
-          {getFileIcon()}
-          <span className="truncate ml-0.5">{node.name}</span>
-        </div>
+      <DropdownMenuTrigger
+        className={cn(
+          'flex items-center gap-1 py-0.5 pr-2 cursor-pointer hover:bg-accent/50 text-sm group w-full text-left',
+          isSelected && 'bg-accent text-accent-foreground'
+        )}
+        style={{ paddingLeft: `${level * 12 + 8}px` }}
+        onClick={handleClick}
+      >
+        {isDir ? (
+          <ChevronRight
+            className={cn(
+              'w-3.5 h-3.5 shrink-0 transition-transform text-muted-foreground',
+              isExpanded && 'rotate-90'
+            )}
+          />
+        ) : (
+          <span className="w-3.5 shrink-0" />
+        )}
+        {getFileIcon()}
+        <span className="truncate ml-0.5">{node.name}</span>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-48">
         {isDir && (

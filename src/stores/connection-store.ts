@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import type { ConnectionConfig, ConnectionState, ConnectionStatus } from '@/types/connection';
+import type { ConnectionConfig, ConnectionState } from '@/types/connection';
 
 interface ConnectionStore {
   connectionState: ConnectionState | null;
@@ -25,25 +25,41 @@ export const useConnectionStore = create<ConnectionStore>((set, get) => ({
   isConnecting: false,
 
   connect: async (config: ConnectionConfig) => {
-    set({ isConnecting: true });
+    // Set initial connecting state
+    set({
+      isConnecting: true,
+      connectionState: {
+        connectionId: config.id,
+        status: 'connecting',
+        breadcrumbs: [],
+      },
+    });
+
     try {
+      // This will block until connection completes or fails
+      // The Rust side will emit 'connection-status' events during the process
       await invoke('connect', { config });
-      set({
-        connectionState: {
-          connectionId: config.id,
-          status: 'connecting',
-          breadcrumbs: [],
-        },
-      });
-    } catch (e) {
-      set({
-        connectionState: {
-          connectionId: config.id,
-          status: 'error',
-          error: String(e),
-          breadcrumbs: [],
-        },
-        isConnecting: false,
+      // On success, the event listener will update the state to 'connected'
+    } catch (e: unknown) {
+      // On error, the event listener may have already set error state
+      // But set it here as a fallback
+      const errMsg = e && typeof e === 'object' && 'message' in e
+        ? String((e as {message: string}).message)
+        : String(e);
+      set((state) => {
+        // Only update if still in connecting state (event might have already updated)
+        if (state.connectionState?.status === 'connecting') {
+          return {
+            connectionState: {
+              connectionId: config.id,
+              status: 'error',
+              error: errMsg,
+              breadcrumbs: [],
+            },
+            isConnecting: false,
+          };
+        }
+        return {};
       });
       throw e;
     }

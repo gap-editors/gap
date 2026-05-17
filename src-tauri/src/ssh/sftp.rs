@@ -7,6 +7,7 @@ use crate::error::AppError;
 use crate::ssh::client::SSHState;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct FileEntry {
     pub name: String,
     pub path: String,
@@ -21,6 +22,7 @@ pub struct FileEntry {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct FileInfo {
     pub name: String,
     pub path: String,
@@ -209,6 +211,7 @@ pub fn create_symlink(state: &SSHState, src: &str, dst: &str) -> Result<(), AppE
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct FileTypeInfo {
     pub mime_type: String,
     pub description: String,
@@ -255,7 +258,7 @@ pub fn detect_file_type(state: &SSHState, path: &str) -> Result<FileTypeInfo, Ap
             || desc_output.to_lowercase().contains("executable");
 
         Ok(FileTypeInfo {
-            mime_type: mime_output,
+            mime_type: mime_output.clone(),
             description: desc_output,
             is_text,
             is_binary: !is_text && !mime_output.starts_with("inode/"),

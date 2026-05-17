@@ -1,6 +1,14 @@
 import { create } from 'zustand';
 import { invoke } from '@tauri-apps/api/core';
-import type { FileNode } from '@/types/file';
+import type { FileEntry, FileNode, FileNodeType } from '@/types/file';
+
+function entryToNode(entry: FileEntry): FileNode {
+  let type: FileNodeType = 'unknown';
+  if (entry.isDir) type = 'directory';
+  else if (entry.isFile) type = 'file';
+  else if (entry.isSymlink) type = 'symlink';
+  return { ...entry, type };
+}
 
 interface FileExplorerStore {
   rootNodes: FileNode[];
@@ -35,7 +43,8 @@ export const useFileExplorerStore = create<FileExplorerStore>((set, get) => ({
   loadDirectory: async (path: string) => {
     set({ isLoading: true, error: null });
     try {
-      const nodes = await invoke<FileNode[]>('list_directory', { path });
+      const entries = await invoke<FileEntry[]>('list_directory', { path });
+      const nodes = entries.map(entryToNode);
       set((state) => ({
         rootNodes: nodes,
         currentPath: path,
@@ -45,9 +54,10 @@ export const useFileExplorerStore = create<FileExplorerStore>((set, get) => ({
 
       // Preload one level of subdirectories
       for (const node of nodes) {
-        if (node.type === 'directory') {
+        if (node.isDir) {
           try {
-            const subNodes = await invoke<FileNode[]>('list_directory', { path: node.path });
+            const subEntries = await invoke<FileEntry[]>('list_directory', { path: node.path });
+            const subNodes = subEntries.map(entryToNode);
             set((state) => ({
               children: { ...state.children, [node.path]: subNodes },
             }));
@@ -67,13 +77,15 @@ export const useFileExplorerStore = create<FileExplorerStore>((set, get) => ({
 
     set({ isLoading: true, error: null });
     try {
-      const nodes = await invoke<FileNode[]>('list_directory', { path: currentPath });
+      const entries = await invoke<FileEntry[]>('list_directory', { path: currentPath });
+      const nodes = entries.map(entryToNode);
       const newChildren: Record<string, FileNode[]> = { [currentPath]: nodes };
 
       // Reload all expanded directories
       for (const path of expandedPaths) {
         try {
-          newChildren[path] = await invoke<FileNode[]>('list_directory', { path });
+          const subEntries = await invoke<FileEntry[]>('list_directory', { path });
+          newChildren[path] = subEntries.map(entryToNode);
         } catch {
           // Skip directories we can't read
         }
@@ -105,7 +117,8 @@ export const useFileExplorerStore = create<FileExplorerStore>((set, get) => ({
       const { children } = get();
       if (!children[path]) {
         try {
-          const nodes = await invoke<FileNode[]>('list_directory', { path });
+          const subEntries = await invoke<FileEntry[]>('list_directory', { path });
+	          const nodes = subEntries.map(entryToNode);
           set((state) => ({
             children: { ...state.children, [path]: nodes },
           }));

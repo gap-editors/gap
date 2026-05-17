@@ -115,6 +115,7 @@ pub fn get_connection(state: &StorageState, id: &str) -> Result<Option<Connectio
 // ---- Workspace operations ----
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Workspace {
     pub id: String,
     pub name: String,
@@ -153,6 +154,7 @@ pub fn delete_workspace(state: &StorageState, id: &str) -> Result<(), AppError> 
 // ---- Layout operations ----
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct LayoutState {
     #[serde(default = "default_sidebar_width")]
     pub sidebar_width: f64,
@@ -207,8 +209,39 @@ pub fn load_layout(state: &StorageState) -> Result<LayoutState, AppError> {
 // ---- Settings operations ----
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(transparent)]
 pub struct AppSettings(pub serde_json::Value);
+
+impl Default for AppSettings {
+    fn default() -> Self {
+        AppSettings(serde_json::json!({
+            "editor": {
+                "showLineNumbers": true,
+                "wordWrap": false,
+                "fontSize": 14,
+                "fontFamily": "JetBrainsMono, Menlo, Monaco, \"Courier New\", monospace",
+                "fontWeight": 400,
+                "tabSize": 2,
+                "useSpaces": true,
+                "autoSave": true,
+                "autoSaveInterval": 30,
+                "autoCompleteBrackets": true,
+                "autoCompleteQuotes": true,
+                "autoIndent": true,
+                "enableSyntaxHighlighting": true
+            },
+            "theme": {
+                "themeMode": "dark",
+                "accentColor": "blue",
+                "useSystemTheme": false
+            },
+            "keyboard": {
+                "enableShortcuts": true,
+                "openSettingsShortcut": "cmd+,"
+            },
+            "showStatusBar": true
+        }))
+    }
+}
 
 pub fn save_settings(state: &StorageState, settings: &AppSettings) -> Result<(), AppError> {
     state.write_json(SETTINGS_FILE, settings)

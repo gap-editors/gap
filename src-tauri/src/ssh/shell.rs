@@ -6,6 +6,7 @@ use crate::error::AppError;
 use crate::ssh::client::SSHState;
 
 #[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct CommandResult {
     pub exit_code: i32,
     pub stdout: String,

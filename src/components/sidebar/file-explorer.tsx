@@ -7,7 +7,7 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import type { FileNode } from '@/types/file';
 
 export function FileExplorer() {
-  const { rootNodes, children, currentPath, isLoading, error, expandedPaths, loadDirectory, refresh, navigateTo } =
+  const { rootNodes, children, currentPath, isLoading, error, expandedPaths, refresh, navigateTo } =
     useFileExplorerStore();
   const connectionState = useConnectionStore((s) => s.connectionState);
   const openRemoteFile = useEditorStore((s) => s.openRemoteFile);
@@ -38,7 +38,7 @@ export function FileExplorer() {
     const addNodes = (nodes: FileNode[], level: number) => {
       for (const node of nodes) {
         items.push({ node, level });
-        if (node.type === 'directory' && expandedPaths.has(node.path)) {
+        if (node.isDir && expandedPaths.has(node.path)) {
           const childNodes = children[node.path] ?? [];
           addNodes(childNodes, level + 1);
         }

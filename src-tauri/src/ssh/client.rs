@@ -12,6 +12,7 @@ use tauri::Emitter;
 use crate::error::AppError;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ConnectionConfig {
     pub id: String,
     pub name: String,
@@ -29,6 +30,7 @@ pub struct ConnectionConfig {
 }
 
 #[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ConnectionEvent {
     pub connection_id: String,
     pub status: String,
@@ -155,6 +157,7 @@ pub fn do_connect(
     state: &SSHState,
     config: &ConnectionConfig,
 ) -> Result<(), AppError> {
+    log::info!("Starting connection to {}@{}:{}", config.username, config.host, config.ssh_port);
     state.reset_cancel();
 
     // Clean up previous session
@@ -197,10 +200,12 @@ pub fn do_connect(
     }
 
     let addr = format!("{}:{}", config.host, config.ssh_port);
+    log::info!("Resolving address: {}", addr);
     let socket_addr: std::net::SocketAddr = addr.parse().map_err(|e: std::net::AddrParseError| {
         AppError::InvalidPath(format!("Invalid address: {}", e))
     })?;
 
+    log::info!("Connecting to TCP socket...");
     let tcp = TcpStream::connect_timeout(&socket_addr, Duration::from_secs(config.connection_timeout as u64)).map_err(|e| {
         let msg = if e.kind() == std::io::ErrorKind::TimedOut {
             format!("Connection timed out: {} ({}s)", addr, config.connection_timeout)
@@ -356,6 +361,7 @@ pub fn do_connect(
 
     let hp = home_path(&config.username, config.default_path.as_deref());
 
+    log::info!("Connection successful, emitting connected event");
     emit_status(
         app,
         ConnectionEvent {
