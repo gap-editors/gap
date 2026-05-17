@@ -2,13 +2,7 @@ import { cn } from '@/lib/utils';
 import { File, Folder, FolderOpen, ChevronRight } from 'lucide-react';
 import type { FileNode } from '@/types/file';
 import { useFileExplorerStore } from '@/stores/file-explorer-store';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
+import { useState } from 'react';
 
 interface FileTreeItemProps {
   node: FileNode;
@@ -21,14 +15,63 @@ export function FileTreeItem({ node, level, onFileClick }: FileTreeItemProps) {
   const isExpanded = expandedPaths.has(node.path);
   const isSelected = selectedPath === node.path;
   const isDir = node.isDir;
+  const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null);
 
-  const handleClick = () => {
+  const handleClick = (e: React.MouseEvent) => {
+    // Only handle left click
+    if (e.button !== 0) return;
+
+    e.preventDefault();
     selectPath(node.path);
     if (isDir) {
       toggleExpanded(node.path);
     } else {
       onFileClick(node);
     }
+    setContextMenu(null);
+  };
+
+  const handleContextMenu = (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    selectPath(node.path);
+    setContextMenu({ x: e.clientX, y: e.clientY });
+  };
+
+  const closeContextMenu = () => {
+    setContextMenu(null);
+  };
+
+  const handleNewFile = () => {
+    const name = prompt('New file name:');
+    if (name) {
+      useFileExplorerStore.getState().createFile(node.path, name);
+    }
+    closeContextMenu();
+  };
+
+  const handleNewFolder = () => {
+    const name = prompt('New folder name:');
+    if (name) {
+      useFileExplorerStore.getState().createDirectory(node.path, name);
+    }
+    closeContextMenu();
+  };
+
+  const handleRename = () => {
+    const newName = prompt('Rename to:', node.name);
+    if (newName && newName !== node.name) {
+      const parentPath = node.path.substring(0, node.path.lastIndexOf('/'));
+      useFileExplorerStore.getState().renameItem(node.path, `${parentPath}/${newName}`);
+    }
+    closeContextMenu();
+  };
+
+  const handleDelete = () => {
+    if (confirm(`Delete "${node.name}"?`)) {
+      useFileExplorerStore.getState().deleteItem(node.path, isDir);
+    }
+    closeContextMenu();
   };
 
   const getFileIcon = () => {
@@ -43,14 +86,15 @@ export function FileTreeItem({ node, level, onFileClick }: FileTreeItemProps) {
   };
 
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
+    <>
+      <div
         className={cn(
-          'flex items-center gap-1 py-0.5 pr-2 cursor-pointer hover:bg-accent/50 text-sm group w-full text-left',
+          'flex items-center gap-1 py-0.5 pr-2 cursor-pointer hover:bg-accent/50 text-sm select-none',
           isSelected && 'bg-accent text-accent-foreground'
         )}
         style={{ paddingLeft: `${level * 12 + 8}px` }}
         onClick={handleClick}
+        onContextMenu={handleContextMenu}
       >
         {isDir ? (
           <ChevronRight
@@ -64,60 +108,56 @@ export function FileTreeItem({ node, level, onFileClick }: FileTreeItemProps) {
         )}
         {getFileIcon()}
         <span className="truncate ml-0.5">{node.name}</span>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-48">
-        {isDir && (
-          <>
-            <DropdownMenuItem
-              onClick={(e) => {
-                e.stopPropagation();
-                const name = prompt('New file name:');
-                if (name) {
-                  useFileExplorerStore.getState().createFile(node.path, name);
-                }
-              }}
+      </div>
+
+      {/* Context Menu */}
+      {contextMenu && (
+        <>
+          {/* Backdrop to close menu */}
+          <div
+            className="fixed inset-0 z-40"
+            onClick={closeContextMenu}
+            onContextMenu={(e) => { e.preventDefault(); closeContextMenu(); }}
+          />
+
+          {/* Menu */}
+          <div
+            className="fixed z-50 min-w-32 bg-popover border border-border rounded-lg shadow-lg p-1 text-sm"
+            style={{ left: contextMenu.x, top: contextMenu.y }}
+          >
+            {isDir && (
+              <>
+                <button
+                  className="w-full text-left px-3 py-1.5 hover:bg-accent rounded transition-colors"
+                  onClick={handleNewFile}
+                >
+                  New File
+                </button>
+                <button
+                  className="w-full text-left px-3 py-1.5 hover:bg-accent rounded transition-colors"
+                  onClick={handleNewFolder}
+                >
+                  New Folder
+                </button>
+                <div className="my-1 border-t border-border" />
+              </>
+            )}
+            <button
+              className="w-full text-left px-3 py-1.5 hover:bg-accent rounded transition-colors"
+              onClick={handleRename}
             >
-              New File
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              onClick={(e) => {
-                e.stopPropagation();
-                const name = prompt('New folder name:');
-                if (name) {
-                  useFileExplorerStore.getState().createDirectory(node.path, name);
-                }
-              }}
+              Rename
+            </button>
+            <div className="my-1 border-t border-border" />
+            <button
+              className="w-full text-left px-3 py-1.5 hover:bg-accent rounded transition-colors text-destructive"
+              onClick={handleDelete}
             >
-              New Folder
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-          </>
-        )}
-        <DropdownMenuItem
-          onClick={(e) => {
-            e.stopPropagation();
-            const newName = prompt('Rename to:', node.name);
-            if (newName && newName !== node.name) {
-              const parentPath = node.path.substring(0, node.path.lastIndexOf('/'));
-              useFileExplorerStore.getState().renameItem(node.path, `${parentPath}/${newName}`);
-            }
-          }}
-        >
-          Rename
-        </DropdownMenuItem>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem
-          className="text-destructive focus:text-destructive"
-          onClick={(e) => {
-            e.stopPropagation();
-            if (confirm(`Delete "${node.name}"?`)) {
-              useFileExplorerStore.getState().deleteItem(node.path, isDir);
-            }
-          }}
-        >
-          Delete
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+              Delete
+            </button>
+          </div>
+        </>
+      )}
+    </>
   );
 }

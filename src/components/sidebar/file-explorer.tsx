@@ -86,7 +86,7 @@ export function FileExplorer() {
         <div className="px-3 py-2 text-xs text-destructive">{error}</div>
       )}
 
-      <ScrollArea className="flex-1">
+      <ScrollArea className="flex-1 h-0">
         <div className="py-0.5">
           {isLoading && rootNodes.length === 0 ? (
             <div className="flex items-center justify-center py-8 text-xs text-muted-foreground">
