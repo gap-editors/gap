@@ -1,11 +1,10 @@
-import { Code2, Save, X } from 'lucide-react';
+import { Code2, X } from 'lucide-react';
 import { useEditorStore } from '@/stores/editor-store';
 import { EditorTabs } from './editor-tabs';
 import { MonacoEditorWrapper } from './monaco-editor-wrapper';
-import { Badge } from '@/components/ui/badge';
 
 export function EditorArea() {
-  const { tabs, activeTabId, saveCurrentFile, cancelLoading } = useEditorStore();
+  const { tabs, activeTabId, cancelLoading } = useEditorStore();
 
   const activeTab = tabs.find((t) => t.id === activeTabId);
 
@@ -37,34 +36,6 @@ export function EditorArea() {
         <div className="flex-1 flex flex-col items-center justify-center gap-3 text-muted-foreground">
           <Code2 className="w-16 h-16 opacity-20" />
           <p className="text-sm">Open a file to start editing</p>
-        </div>
-      )}
-
-      {activeTab && !activeTab.isLoading && (
-        <div className="h-6 bg-zinc-950 border-t border-border flex items-center px-3 text-xs text-muted-foreground shrink-0 gap-3">
-          {activeTab.language && (
-            <Badge variant="secondary" className="h-4 text-[10px] px-1.5 py-0">
-              {activeTab.language}
-            </Badge>
-          )}
-          {activeTab.isModified && (
-            <span className="text-blue-400">Modified</span>
-          )}
-          {activeTab.isReadOnly && (
-            <span className="text-yellow-500">Read Only</span>
-          )}
-          <div className="flex-1" />
-          <span>Ln {activeTab.cursorLine + 1}, Col {activeTab.cursorColumn + 1}</span>
-          <span>UTF-8</span>
-          {!activeTab.isReadOnly && (
-            <button
-              onClick={saveCurrentFile}
-              className="p-0.5 hover:text-foreground transition-colors"
-              title="Save (Cmd+S)"
-            >
-              <Save className="w-3 h-3" />
-            </button>
-          )}
         </div>
       )}
     </div>
