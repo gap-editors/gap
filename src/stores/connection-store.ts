@@ -25,12 +25,13 @@ export const useConnectionStore = create<ConnectionStore>((set, get) => ({
   isConnecting: false,
 
   connect: async (config: ConnectionConfig) => {
-    // Set initial connecting state
+    // Reset state completely before connecting
     set({
       isConnecting: true,
       connectionState: {
         connectionId: config.id,
         status: 'connecting',
+        error: undefined,
         breadcrumbs: [],
       },
     });
@@ -77,8 +78,16 @@ export const useConnectionStore = create<ConnectionStore>((set, get) => ({
   },
 
   cancelConnect: async () => {
-    await invoke('cancel_connect');
-    set({ isConnecting: false });
+    try {
+      await invoke('cancel_connection');
+    } catch (e) {
+      console.error('Cancel connection error:', e);
+    }
+    // Reset state immediately
+    set({
+      connectionState: null,
+      isConnecting: false,
+    });
   },
 
   loadConnections: async () => {
