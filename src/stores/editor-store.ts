@@ -6,13 +6,21 @@ import type { FileTypeInfo } from '@/types/file';
 // Maximum file size to load (10MB)
 const MAX_FILE_SIZE = 10 * 1024 * 1024;
 
+interface PendingClose {
+  tabId: string;
+  action: 'close' | 'closeOthers' | 'closeAll';
+}
+
 interface EditorStore {
   tabs: EditorTab[];
   activeTabId: string | null;
-  loadingTabs: Set<string>; // Track tabs being loaded for cancellation
+  loadingTabs: Set<string>;
+  pendingClose: PendingClose | null;
+  autoSaveTimers: Map<string, ReturnType<typeof setTimeout>>;
 
   openFile: (filePath: string, fileName: string, content: string, language?: string) => void;
   closeTab: (tabId: string) => void;
+  closeTabForce: (tabId: string) => void;
   closeAllTabs: () => void;
   closeOtherTabs: (tabId: string) => void;
   closeTabsByPath: (filePath: string) => void;
@@ -20,14 +28,21 @@ interface EditorStore {
   updateTabContent: (tabId: string, content: string) => void;
   markTabAsSaved: (tabId: string) => void;
   saveCurrentFile: () => Promise<void>;
+  saveTab: (tabId: string) => Promise<void>;
   openRemoteFile: (filePath: string, fileName: string) => Promise<void>;
   cancelLoading: (tabId: string) => void;
+  confirmClose: (save: boolean) => Promise<void>;
+  cancelPendingClose: () => void;
+  setupAutoSave: (tabId: string) => void;
+  clearAutoSave: (tabId: string) => void;
 }
 
 export const useEditorStore = create<EditorStore>((set, get) => ({
   tabs: [],
   activeTabId: null,
   loadingTabs: new Set(),
+  pendingClose: null,
+  autoSaveTimers: new Map(),
 
   openFile: (filePath, fileName, content, language) => {
     const { tabs } = get();
@@ -57,6 +72,8 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
       tabs: [...tabs, tab],
       activeTabId: id,
     });
+
+    get().setupAutoSave(id);
   },
 
   openRemoteFile: async (filePath, fileName) => {
@@ -82,7 +99,6 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
       openedAt: new Date().toISOString(),
     };
 
-    // Add to loading set
     const newLoading = new Set(loadingTabs);
     newLoading.add(id);
 
@@ -93,13 +109,9 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
     });
 
     try {
-      // First check file type
       const typeInfo = await invoke<FileTypeInfo>('detect_file_type', { path: filePath });
 
-      // Check if loading was cancelled
-      if (!get().loadingTabs.has(id)) {
-        return;
-      }
+      if (!get().loadingTabs.has(id)) return;
 
       if (!typeInfo.canOpen) {
         set((state) => ({
@@ -113,13 +125,9 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
         return;
       }
 
-      // Get file info to check size
       const fileInfo = await invoke<{ size: number }>('get_file_info', { path: filePath });
 
-      // Check if loading was cancelled
-      if (!get().loadingTabs.has(id)) {
-        return;
-      }
+      if (!get().loadingTabs.has(id)) return;
 
       if (fileInfo.size > MAX_FILE_SIZE) {
         const sizeMB = (fileInfo.size / (1024 * 1024)).toFixed(2);
@@ -134,13 +142,9 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
         return;
       }
 
-      // Read file content
       const content = await invoke<string>('read_file', { path: filePath });
 
-      // Check if loading was cancelled
-      if (!get().loadingTabs.has(id)) {
-        return;
-      }
+      if (!get().loadingTabs.has(id)) return;
 
       const language = getLanguageFromPath(filePath);
 
@@ -152,6 +156,8 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
         ),
         loadingTabs: new Set([...state.loadingTabs].filter(x => x !== id)),
       }));
+
+      get().setupAutoSave(id);
     } catch (e) {
       const errMsg = e && typeof e === 'object' && 'message' in e
         ? String((e as { message: string }).message)
@@ -183,12 +189,47 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
     });
   },
 
+  setupAutoSave: (tabId: string) => {
+    // This will be called with settings from the component
+  },
+
+  clearAutoSave: (tabId: string) => {
+    const { autoSaveTimers } = get();
+    const timer = autoSaveTimers.get(tabId);
+    if (timer) {
+      clearTimeout(timer);
+      const newTimers = new Map(autoSaveTimers);
+      newTimers.delete(tabId);
+      set({ autoSaveTimers: newTimers });
+    }
+  },
+
   closeTab: (tabId) => {
-    const { tabs, activeTabId, loadingTabs } = get();
+    const { tabs } = get();
+    const tab = tabs.find((t) => t.id === tabId);
+
+    // If tab is modified, show confirmation
+    if (tab?.isModified) {
+      set({ pendingClose: { tabId, action: 'close' } });
+      return;
+    }
+
+    get().closeTabForce(tabId);
+  },
+
+  closeTabForce: (tabId) => {
+    const { tabs, activeTabId, loadingTabs, autoSaveTimers } = get();
+
+    // Clear auto-save timer
+    const timer = autoSaveTimers.get(tabId);
+    if (timer) {
+      clearTimeout(timer);
+      autoSaveTimers.delete(tabId);
+    }
+
     const idx = tabs.findIndex((t) => t.id === tabId);
     const newTabs = tabs.filter((t) => t.id !== tabId);
 
-    // Cancel loading if needed
     const newLoading = new Set(loadingTabs);
     newLoading.delete(tabId);
 
@@ -202,37 +243,57 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
       }
     }
 
-    set({ tabs: newTabs, activeTabId: newActiveId, loadingTabs: newLoading });
+    set({ tabs: newTabs, activeTabId: newActiveId, loadingTabs: newLoading, pendingClose: null });
   },
 
-  closeAllTabs: () => set({ tabs: [], activeTabId: null, loadingTabs: new Set() }),
+  closeAllTabs: () => {
+    const { tabs } = get();
+    const modifiedTabs = tabs.filter(t => t.isModified);
+
+    if (modifiedTabs.length > 0) {
+      set({ pendingClose: { tabId: modifiedTabs[0].id, action: 'closeAll' } });
+      return;
+    }
+
+    set({ tabs: [], activeTabId: null, loadingTabs: new Set() });
+  },
 
   closeOtherTabs: (tabId) => {
-    const { tabs, loadingTabs } = get();
+    const { tabs } = get();
+    const otherTabs = tabs.filter(t => t.id !== tabId);
+    const modifiedOthers = otherTabs.filter(t => t.isModified);
+
+    if (modifiedOthers.length > 0) {
+      set({ pendingClose: { tabId, action: 'closeOthers' } });
+      return;
+    }
+
     const tab = tabs.find((t) => t.id === tabId);
     if (tab) {
-      // Cancel loading for other tabs
-      const newLoading = new Set(loadingTabs);
-      tabs.forEach(t => {
-        if (t.id !== tabId && t.isLoading) {
-          newLoading.delete(t.id);
-        }
-      });
-      set({ tabs: [tab], activeTabId: tabId, loadingTabs: newLoading });
+      set({ tabs: [tab], activeTabId: tabId });
     }
   },
 
   closeTabsByPath: (filePath) => {
-    const { tabs, activeTabId, loadingTabs } = get();
+    const { tabs, activeTabId, loadingTabs, autoSaveTimers } = get();
+
+    // Clear auto-save timers for removed tabs
+    tabs.filter(t => t.filePath === filePath).forEach(t => {
+      const timer = autoSaveTimers.get(t.id);
+      if (timer) clearTimeout(timer);
+    });
+
     const newTabs = tabs.filter((t) => t.filePath !== filePath);
     const newActiveId = newTabs.find((t) => t.id === activeTabId)?.id ?? newTabs[0]?.id ?? null;
 
-    // Cancel loading for removed tabs
     const removedIds = tabs.filter(t => t.filePath === filePath).map(t => t.id);
     const newLoading = new Set(loadingTabs);
     removedIds.forEach(id => newLoading.delete(id));
 
-    set({ tabs: newTabs, activeTabId: newActiveId, loadingTabs: newLoading });
+    const newTimers = new Map(autoSaveTimers);
+    removedIds.forEach(id => newTimers.delete(id));
+
+    set({ tabs: newTabs, activeTabId: newActiveId, loadingTabs: newLoading, autoSaveTimers: newTimers });
   },
 
   activateTab: (tabId) => set({ activeTabId: tabId }),
@@ -263,6 +324,66 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
 
     await invoke('write_file', { path: tab.filePath, content: tab.content });
     get().markTabAsSaved(tab.id);
+  },
+
+  saveTab: async (tabId: string) => {
+    const { tabs } = get();
+    const tab = tabs.find((t) => t.id === tabId);
+    if (!tab || !tab.content) return;
+
+    await invoke('write_file', { path: tab.filePath, content: tab.content });
+    get().markTabAsSaved(tabId);
+  },
+
+  confirmClose: async (save: boolean) => {
+    const { pendingClose, tabs } = get();
+    if (!pendingClose) return;
+
+    const { tabId, action } = pendingClose;
+
+    if (save) {
+      // Save the current tab if it's modified
+      const tab = tabs.find(t => t.id === tabId);
+      if (tab?.isModified && tab.content) {
+        await invoke('write_file', { path: tab.filePath, content: tab.content });
+        get().markTabAsSaved(tabId);
+      }
+    }
+
+    if (action === 'close') {
+      get().closeTabForce(tabId);
+    } else if (action === 'closeOthers') {
+      // Close all tabs except the specified one
+      const tab = tabs.find(t => t.id === tabId);
+      if (tab) {
+        // Save all modified tabs first if save is true
+        if (save) {
+          for (const t of tabs) {
+            if (t.id !== tabId && t.isModified && t.content) {
+              try {
+                await invoke('write_file', { path: t.filePath, content: t.content });
+              } catch {}
+            }
+          }
+        }
+        set({ tabs: [tab], activeTabId: tabId, pendingClose: null });
+      }
+    } else if (action === 'closeAll') {
+      if (save) {
+        for (const t of tabs) {
+          if (t.isModified && t.content) {
+            try {
+              await invoke('write_file', { path: t.filePath, content: t.content });
+            } catch {}
+          }
+        }
+      }
+      set({ tabs: [], activeTabId: null, loadingTabs: new Set(), pendingClose: null });
+    }
+  },
+
+  cancelPendingClose: () => {
+    set({ pendingClose: null });
   },
 }));
 

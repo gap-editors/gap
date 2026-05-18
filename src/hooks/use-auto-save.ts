@@ -1,40 +1,69 @@
 import { useEffect, useRef } from 'react';
 import { useEditorStore } from '@/stores/editor-store';
 import { useSettingsStore } from '@/stores/settings-store';
+import { invoke } from '@tauri-apps/api/core';
 
 export function useAutoSave() {
-  const saveCurrentFile = useEditorStore((s) => s.saveCurrentFile);
   const tabs = useEditorStore((s) => s.tabs);
+  const markTabAsSaved = useEditorStore((s) => s.markTabAsSaved);
   const { autoSave, autoSaveInterval } = useSettingsStore((s) => s.settings.editor);
-  const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const timersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
 
   useEffect(() => {
     if (!autoSave) {
-      if (intervalRef.current) {
-        clearInterval(intervalRef.current);
-        intervalRef.current = null;
-      }
+      // Clear all timers if auto-save is disabled
+      timersRef.current.forEach(timer => clearTimeout(timer));
+      timersRef.current.clear();
       return;
     }
 
-    const hasModified = tabs.some((t) => t.isModified);
+    const intervalMs = autoSaveInterval * 1000;
 
-    if (hasModified) {
-      intervalRef.current = setInterval(() => {
-        const currentTabs = useEditorStore.getState().tabs;
-        const activeId = useEditorStore.getState().activeTabId;
-        const activeTab = currentTabs.find((t) => t.id === activeId);
-        if (activeTab?.isModified) {
-          saveCurrentFile();
+    // Check each tab for modifications
+    tabs.forEach(tab => {
+      const existingTimer = timersRef.current.get(tab.id);
+
+      if (tab.isModified && tab.content && !tab.isLoading && !tab.isReadOnly) {
+        // Start timer for modified tab if not already running
+        if (!existingTimer) {
+          const timer = setTimeout(async () => {
+            try {
+              await invoke('write_file', { path: tab.filePath, content: tab.content! });
+              markTabAsSaved(tab.id);
+            } catch (e) {
+              console.error('Auto-save failed:', e);
+            }
+            timersRef.current.delete(tab.id);
+          }, intervalMs);
+
+          timersRef.current.set(tab.id, timer);
         }
-      }, autoSaveInterval * 1000);
-    }
-
-    return () => {
-      if (intervalRef.current) {
-        clearInterval(intervalRef.current);
-        intervalRef.current = null;
+      } else {
+        // Clear timer if tab is no longer modified
+        if (existingTimer) {
+          clearTimeout(existingTimer);
+          timersRef.current.delete(tab.id);
+        }
       }
+    });
+
+    // Clean up timers for closed tabs
+    const tabIds = new Set(tabs.map(t => t.id));
+    timersRef.current.forEach((timer, id) => {
+      if (!tabIds.has(id)) {
+        clearTimeout(timer);
+        timersRef.current.delete(id);
+      }
+    });
+  }, [tabs, autoSave, autoSaveInterval, markTabAsSaved]);
+
+  // Cleanup on unmount
+  useEffect(() => {
+    return () => {
+      timersRef.current.forEach(timer => clearTimeout(timer));
+      timersRef.current.clear();
     };
-  }, [autoSave, autoSaveInterval, tabs.some((t) => t.isModified), saveCurrentFile]);
+  }, []);
+
+  return null;
 }

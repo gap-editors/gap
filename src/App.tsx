@@ -8,6 +8,7 @@ import { useLayoutStore } from '@/stores/layout-store';
 import { useConnectionStore } from '@/stores/connection-store';
 import { useSettingsStore } from '@/stores/settings-store';
 import { useKeyboardShortcuts } from '@/hooks/use-keyboard-shortcuts';
+import { useAutoSave } from '@/hooks/use-auto-save';
 
 function AppContent() {
   const loadLayout = useLayoutStore((s) => s.loadLayout);
@@ -27,6 +28,7 @@ function AppContent() {
   }, []);
 
   useKeyboardShortcuts();
+  useAutoSave();
 
   return <MainLayout />;
 }

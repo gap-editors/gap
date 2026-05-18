@@ -11,6 +11,7 @@ import { ConnectionDialog } from '@/components/connection/connection-dialog';
 import { SettingsDialog } from '@/components/settings/settings-dialog';
 import { UploadProgressOverlay } from '@/components/transfer/upload-progress-overlay';
 import { DropOverlay } from '@/components/common/drop-overlay';
+import { UnsavedDialog } from '@/components/editor/unsaved-dialog';
 import { useLayoutStore } from '@/stores/layout-store';
 import { useConnectionStore } from '@/stores/connection-store';
 import { useFileExplorerStore } from '@/stores/file-explorer-store';
@@ -225,6 +226,7 @@ export function MainLayout() {
         open={settingsDialogOpen}
         onOpenChange={setSettingsDialogOpen}
       />
+      <UnsavedDialog />
     </div>
   );
 }
