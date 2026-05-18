@@ -1,5 +1,6 @@
-import { Plus, Unplug, Trash2, Pencil, X, Loader2, RefreshCw } from 'lucide-react';
+import { Plus, Unplug, Trash2, Pencil, X, Loader2, RefreshCw, FolderOpen } from 'lucide-react';
 import { useConnectionStore } from '@/stores/connection-store';
+import { useFileExplorerStore } from '@/stores/file-explorer-store';
 import { cn } from '@/lib/utils';
 import type { ConnectionConfig } from '@/types/connection';
 
@@ -11,6 +12,8 @@ interface ConnectionSidebarProps {
 export function ConnectionSidebar({ onNewConnection, onEditConnection }: ConnectionSidebarProps) {
   const { savedConnections, connectionState, connect, disconnect, cancelConnect, deleteConnection } =
     useConnectionStore();
+  const loadDirectory = useFileExplorerStore((s) => s.loadDirectory);
+  const currentPath = useFileExplorerStore((s) => s.currentPath);
 
   return (
     <div className="flex flex-col h-full">
@@ -115,6 +118,24 @@ export function ConnectionSidebar({ onNewConnection, onEditConnection }: Connect
                       `${conn.username}@${conn.host}`
                     )}
                   </div>
+                  {status === 'connected' && conn.workspacePath && (
+                    <button
+                      onClick={async (e) => {
+                        e.stopPropagation();
+                        if (conn.workspacePath && conn.workspacePath !== currentPath) {
+                          await loadDirectory(conn.workspacePath);
+                        }
+                      }}
+                      className={cn(
+                        'flex items-center gap-1 mt-1 text-xs truncate hover:text-blue-400 transition-colors',
+                        conn.workspacePath === currentPath ? 'text-blue-400' : 'text-muted-foreground'
+                      )}
+                      title={conn.workspacePath}
+                    >
+                      <FolderOpen className="w-3 h-3 shrink-0" />
+                      <span className="truncate">{conn.workspacePath.split('/').pop() || conn.workspacePath}</span>
+                    </button>
+                  )}
                 </div>
 
                 {/* Actions */}

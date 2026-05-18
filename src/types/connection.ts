@@ -10,6 +10,7 @@ export interface ConnectionConfig {
   privateKeyPath?: string;
   privateKeyPassphrase?: string;
   defaultPath?: string;
+  workspacePath?: string; // Last opened folder/workspace
   sshPort: number;
   connectionTimeout: number;
   useAgent: boolean;
@@ -23,6 +24,7 @@ export interface ConnectionState {
   connectedAt?: string;
   disconnectedAt?: string;
   currentPath?: string;
+  workspacePath?: string; // Current workspace folder
   breadcrumbs: string[];
 }
 

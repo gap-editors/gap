@@ -95,6 +95,7 @@ export function FileTreeItem({ node, level, onFileClick }: FileTreeItemProps) {
         style={{ paddingLeft: `${level * 12 + 8}px` }}
         onClick={handleClick}
         onContextMenu={handleContextMenu}
+        title={node.name}
       >
         {isDir ? (
           <ChevronRight

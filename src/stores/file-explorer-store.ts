@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { invoke } from '@tauri-apps/api/core';
 import type { FileEntry, FileNode, FileNodeType } from '@/types/file';
+import { useConnectionStore } from './connection-store';
 
 function entryToNode(entry: FileEntry): FileNode {
   let type: FileNodeType = 'unknown';
@@ -51,6 +52,17 @@ export const useFileExplorerStore = create<FileExplorerStore>((set, get) => ({
         isLoading: false,
         children: { ...state.children, [path]: nodes },
       }));
+
+      // Save workspace path to current connection
+      const connectionState = useConnectionStore.getState().connectionState;
+      if (connectionState?.connectionId) {
+        const savedConnections = useConnectionStore.getState().savedConnections;
+        const conn = savedConnections.find(c => c.id === connectionState.connectionId);
+        if (conn && conn.workspacePath !== path) {
+          const updatedConn = { ...conn, workspacePath: path };
+          await useConnectionStore.getState().updateConnection(updatedConn);
+        }
+      }
 
       // Preload one level of subdirectories
       for (const node of nodes) {

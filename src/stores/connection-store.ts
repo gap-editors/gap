@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import type { ConnectionConfig, ConnectionState } from '@/types/connection';
+import { useFileExplorerStore } from './file-explorer-store';
 
 interface ConnectionStore {
   connectionState: ConnectionState | null;
@@ -164,5 +165,14 @@ export async function initConnectionListener() {
       connectionState: state,
       isConnecting: state.status === 'connecting',
     });
+
+    // Auto-load workspace path when connected
+    if (state.status === 'connected' && state.connectionId) {
+      const connections = useConnectionStore.getState().savedConnections;
+      const conn = connections.find(c => c.id === state.connectionId);
+      if (conn?.workspacePath) {
+        useFileExplorerStore.getState().loadDirectory(conn.workspacePath).catch(() => {});
+      }
+    }
   });
 }

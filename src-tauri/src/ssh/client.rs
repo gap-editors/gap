@@ -24,6 +24,7 @@ pub struct ConnectionConfig {
     pub private_key_path: Option<String>,
     pub private_key_passphrase: Option<String>,
     pub default_path: Option<String>,
+    pub workspace_path: Option<String>,
     pub ssh_port: u16,
     pub connection_timeout: u32,
     pub use_agent: bool,

@@ -189,7 +189,7 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
     });
   },
 
-  setupAutoSave: (tabId: string) => {
+  setupAutoSave: (_tabId: string) => {
     // This will be called with settings from the component
   },
 
