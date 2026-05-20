@@ -127,6 +127,24 @@ export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
                   checked={settings.editor.autoSave}
                   onCheckedChange={(v) => updateEditorSettings({ autoSave: v })}
                 />
+                {settings.editor.autoSave && (
+                  <div className="flex items-center justify-between pl-4 border-l-2 border-border">
+                    <Label className="text-sm font-normal text-muted-foreground">Auto Save Interval</Label>
+                    <Select
+                      value={String(settings.editor.autoSaveInterval)}
+                      onValueChange={(v) => updateEditorSettings({ autoSaveInterval: parseInt(v ?? '2') })}
+                    >
+                      <SelectTrigger className="w-24 bg-background border-border">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {[1, 2, 3, 5, 10, 15, 30].map((s) => (
+                          <SelectItem key={s} value={String(s)}>{s}s</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                )}
                 <SettingSwitch
                   label="Auto Complete Brackets"
                   checked={settings.editor.autoCompleteBrackets}

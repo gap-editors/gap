@@ -4,66 +4,106 @@ import { useSettingsStore } from '@/stores/settings-store';
 import { invoke } from '@tauri-apps/api/core';
 
 export function useAutoSave() {
-  const tabs = useEditorStore((s) => s.tabs);
-  const markTabAsSaved = useEditorStore((s) => s.markTabAsSaved);
-  const { autoSave, autoSaveInterval } = useSettingsStore((s) => s.settings.editor);
+  const isLoaded = useSettingsStore((s) => s.isLoaded);
+  const autoSave = useSettingsStore((s) => s.settings.editor.autoSave);
+  const autoSaveInterval = useSettingsStore((s) => s.settings.editor.autoSaveInterval);
   const timersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
 
   useEffect(() => {
+    // Wait for settings to be loaded
+    if (!isLoaded) return;
+
+    const timers = timersRef.current;
+
     if (!autoSave) {
-      // Clear all timers if auto-save is disabled
-      timersRef.current.forEach(timer => clearTimeout(timer));
-      timersRef.current.clear();
+      timers.forEach((timer) => clearTimeout(timer));
+      timers.clear();
       return;
     }
 
     const intervalMs = autoSaveInterval * 1000;
 
-    // Check each tab for modifications
-    tabs.forEach(tab => {
-      const existingTimer = timersRef.current.get(tab.id);
-
-      if (tab.isModified && tab.content && !tab.isLoading && !tab.isReadOnly) {
-        // Start timer for modified tab if not already running
-        if (!existingTimer) {
-          const timer = setTimeout(async () => {
-            try {
-              await invoke('write_file', { path: tab.filePath, content: tab.content! });
-              markTabAsSaved(tab.id);
-            } catch (e) {
-              console.error('Auto-save failed:', e);
-            }
-            timersRef.current.delete(tab.id);
-          }, intervalMs);
-
-          timersRef.current.set(tab.id, timer);
-        }
-      } else {
-        // Clear timer if tab is no longer modified
-        if (existingTimer) {
-          clearTimeout(existingTimer);
-          timersRef.current.delete(tab.id);
-        }
+    const scheduleSave = (tabId: string, filePath: string) => {
+      // Clear existing timer for this tab (debounce)
+      const existingTimer = timers.get(tabId);
+      if (existingTimer) {
+        clearTimeout(existingTimer);
       }
-    });
 
-    // Clean up timers for closed tabs
-    const tabIds = new Set(tabs.map(t => t.id));
-    timersRef.current.forEach((timer, id) => {
-      if (!tabIds.has(id)) {
-        clearTimeout(timer);
-        timersRef.current.delete(id);
-      }
-    });
-  }, [tabs, autoSave, autoSaveInterval, markTabAsSaved]);
+      const timer = setTimeout(async () => {
+        try {
+          const latestTab = useEditorStore.getState().tabs.find((t) => t.id === tabId);
 
-  // Cleanup on unmount
-  useEffect(() => {
-    return () => {
-      timersRef.current.forEach(timer => clearTimeout(timer));
-      timersRef.current.clear();
+          if (latestTab?.isModified && latestTab.content !== undefined) {
+            await invoke('write_file', { path: filePath, content: latestTab.content });
+            useEditorStore.getState().markTabAsSaved(tabId);
+          }
+        } catch (e) {
+          console.error('Auto-save failed:', e);
+        } finally {
+          timers.delete(tabId);
+        }
+      }, intervalMs);
+
+      timers.set(tabId, timer);
     };
-  }, []);
+
+    const clearSaveTimer = (tabId: string) => {
+      const timer = timers.get(tabId);
+      if (timer) {
+        clearTimeout(timer);
+        timers.delete(tabId);
+      }
+    };
+
+    // Initial check for all existing modified tabs
+    useEditorStore.getState().tabs.forEach((tab) => {
+      if (tab.isModified && tab.content !== undefined && !tab.isLoading && !tab.isReadOnly) {
+        scheduleSave(tab.id, tab.filePath);
+      }
+    });
+
+    // Subscribe to tab changes
+    const unsubscribe = useEditorStore.subscribe((state, prevState) => {
+      if (state.tabs === prevState.tabs) return;
+
+      state.tabs.forEach((tab) => {
+        const prevTab = prevState.tabs.find((t) => t.id === tab.id);
+        const shouldSave = tab.isModified && tab.content !== undefined && !tab.isLoading && !tab.isReadOnly;
+
+        if (shouldSave) {
+          // Schedule save when:
+          // 1. New tab with modifications
+          // 2. Content changed while modified
+          // 3. Just became modified
+          const isNewOrChanged = !prevTab ||
+            prevTab.content !== tab.content ||
+            (!prevTab.isModified && tab.isModified);
+
+          if (isNewOrChanged) {
+            scheduleSave(tab.id, tab.filePath);
+          }
+        } else {
+          // Clear timer when tab is no longer modified
+          clearSaveTimer(tab.id);
+        }
+      });
+
+      // Clean up timers for closed tabs
+      const tabIds = new Set(state.tabs.map((t) => t.id));
+      timers.forEach((_, id) => {
+        if (!tabIds.has(id)) {
+          clearSaveTimer(id);
+        }
+      });
+    });
+
+    return () => {
+      unsubscribe();
+      timers.forEach((timer) => clearTimeout(timer));
+      timers.clear();
+    };
+  }, [isLoaded, autoSave, autoSaveInterval]);
 
   return null;
 }

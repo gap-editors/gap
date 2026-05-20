@@ -41,7 +41,7 @@ export const defaultEditorSettings: EditorSettings = {
   tabSize: 2,
   useSpaces: true,
   autoSave: true,
-  autoSaveInterval: 30,
+  autoSaveInterval: 2,
   autoCompleteBrackets: true,
   autoCompleteQuotes: true,
   autoIndent: true,
