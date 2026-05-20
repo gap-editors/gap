@@ -2,7 +2,7 @@ import { cn } from '@/lib/utils';
 import { File, Folder, FolderOpen, ChevronRight } from 'lucide-react';
 import type { FileNode } from '@/types/file';
 import { useFileExplorerStore } from '@/stores/file-explorer-store';
-import { useState } from 'react';
+import { useState, useEffect, useRef } from 'react';
 
 interface FileTreeItemProps {
   node: FileNode;
@@ -16,6 +16,14 @@ export function FileTreeItem({ node, level, onFileClick }: FileTreeItemProps) {
   const isSelected = selectedPath === node.path;
   const isDir = node.isDir;
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null);
+  const itemRef = useRef<HTMLDivElement>(null);
+
+  // Auto-scroll into view when selected
+  useEffect(() => {
+    if (isSelected && itemRef.current) {
+      itemRef.current.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }
+  }, [isSelected]);
 
   const handleClick = (e: React.MouseEvent) => {
     // Only handle left click
@@ -88,6 +96,7 @@ export function FileTreeItem({ node, level, onFileClick }: FileTreeItemProps) {
   return (
     <>
       <div
+        ref={itemRef}
         className={cn(
           'flex items-center gap-1 py-0.5 pr-2 cursor-pointer hover:bg-accent/50 text-sm select-none',
           isSelected && 'bg-accent text-accent-foreground'
