@@ -67,7 +67,7 @@ export function MonacoEditorWrapper({ tab }: MonacoEditorWrapperProps) {
         padding: { top: 8 },
         smoothScrolling: true,
         cursorBlinking: 'smooth',
-        cursorSmoothCaretAnimation: 'on',
+        cursorSmoothCaretAnimation: 'off',
       }}
       loading={
         <div className="flex items-center justify-center h-full text-muted-foreground">
