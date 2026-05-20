@@ -3,7 +3,7 @@ import { Input } from '@/components/ui/input';
 
 export function SearchPanel() {
   return (
-    <div className="flex flex-col h-full">
+    <div className="flex flex-col h-full select-none">
       <div className="px-4 py-2 shrink-0">
         <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
           Search

@@ -175,7 +175,7 @@ export function MainLayout() {
         {sidebarVisible && (
           <>
             <div
-              className="flex-shrink-0 h-full bg-zinc-950 border-r border-border overflow-hidden"
+              className="flex-shrink-0 h-full bg-zinc-950 border-r border-border overflow-hidden select-none"
               style={{ width: sidebarWidth }}
             >
               {renderSidebarContent()}

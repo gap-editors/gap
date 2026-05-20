@@ -20,7 +20,7 @@ export function EditorTabs() {
   };
 
   return (
-    <div className="flex items-center bg-zinc-950 border-b border-border overflow-x-auto shrink-0 h-9">
+    <div className="flex items-center bg-zinc-950 border-b border-border overflow-x-auto shrink-0 h-9 select-none">
       {tabs.map((tab) => {
         const isActive = tab.id === activeTabId;
         return (
