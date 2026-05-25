@@ -215,14 +215,14 @@ export function FileExplorer() {
         <div className="flex items-center gap-0.5">
           <button
             onClick={() => setShowOpenDialog(true)}
-            className="p-1 text-muted-foreground hover:text-foreground hover:bg-accent rounded transition-colors"
+            className="p-1 text-muted-foreground hover:text-foreground hover:bg-accent rounded transition-colors cursor-pointer"
             title="Open Folder"
           >
             <FolderOpen className="w-3.5 h-3.5" />
           </button>
           <button
             onClick={refresh}
-            className="p-1 text-muted-foreground hover:text-foreground hover:bg-accent rounded transition-colors"
+            className="p-1 text-muted-foreground hover:text-foreground hover:bg-accent rounded transition-colors cursor-pointer"
             title="Refresh"
           >
             <RefreshCw className="w-3.5 h-3.5" />
@@ -252,7 +252,7 @@ export function FileExplorer() {
               <span>No folder open</span>
               <button
                 onClick={() => setShowOpenDialog(true)}
-                className="text-blue-400 hover:text-blue-300"
+                className="text-blue-400 hover:text-blue-300 cursor-pointer"
               >
                 Open a folder
               </button>

@@ -40,7 +40,7 @@ export function TerminalPanel() {
         ))}
         <button
           onClick={createSession}
-          className="px-2 h-full text-muted-foreground hover:text-foreground hover:bg-accent/30 transition-colors"
+          className="px-2 h-full text-muted-foreground hover:text-foreground hover:bg-accent/30 transition-colors cursor-pointer"
           title="New Terminal"
         >
           <Plus className="w-3.5 h-3.5" />
@@ -54,7 +54,7 @@ export function TerminalPanel() {
           <p className="text-xs">No terminal sessions</p>
           <button
             onClick={createSession}
-            className="text-xs text-blue-400 hover:text-blue-300"
+            className="text-xs text-blue-400 hover:text-blue-300 cursor-pointer"
           >
             Open a terminal
           </button>

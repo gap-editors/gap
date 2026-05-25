@@ -18,7 +18,7 @@ export function ActivityBar() {
           key={id}
           onClick={() => togglePanel(id)}
           className={cn(
-            'relative w-12 h-12 flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors',
+            'relative w-12 h-12 flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors cursor-pointer',
             activePanel === id && sidebarVisible && 'text-foreground'
           )}
           title={label}
@@ -37,7 +37,7 @@ export function ActivityBar() {
           // Open settings dialog - handled by parent
           window.dispatchEvent(new CustomEvent('open-settings'));
         }}
-        className="w-12 h-12 flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors"
+        className="w-12 h-12 flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
         title="Settings"
       >
         <Settings className="w-5 h-5" />

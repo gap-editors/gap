@@ -23,7 +23,7 @@ export function ConnectionSidebar({ onNewConnection, onEditConnection }: Connect
         </span>
         <button
           onClick={onNewConnection}
-          className="p-1 text-muted-foreground hover:text-foreground hover:bg-accent rounded transition-colors"
+          className="p-1 text-muted-foreground hover:text-foreground hover:bg-accent rounded transition-colors cursor-pointer"
           title="New Connection"
         >
           <Plus className="w-3.5 h-3.5" />
@@ -37,7 +37,7 @@ export function ConnectionSidebar({ onNewConnection, onEditConnection }: Connect
             <p className="text-xs">No saved connections</p>
             <button
               onClick={onNewConnection}
-              className="text-xs text-blue-400 hover:text-blue-300 mt-1"
+              className="text-xs text-blue-400 hover:text-blue-300 mt-1 cursor-pointer"
             >
               Add a connection
             </button>
@@ -127,7 +127,7 @@ export function ConnectionSidebar({ onNewConnection, onEditConnection }: Connect
                         }
                       }}
                       className={cn(
-                        'flex items-center gap-1 mt-1 text-xs truncate hover:text-blue-400 transition-colors',
+                        'flex items-center gap-1 mt-1 text-xs truncate hover:text-blue-400 transition-colors cursor-pointer',
                         conn.workspacePath === currentPath ? 'text-blue-400' : 'text-muted-foreground'
                       )}
                       title={conn.workspacePath}
