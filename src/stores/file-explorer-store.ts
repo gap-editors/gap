@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { invoke } from '@tauri-apps/api/core';
 import type { FileEntry, FileNode, FileNodeType } from '@/types/file';
 import { useConnectionStore } from './connection-store';
+import { useRecentFilesStore } from './recent-files-store';
 
 function entryToNode(entry: FileEntry): FileNode {
   let type: FileNodeType = 'unknown';
@@ -53,14 +54,25 @@ export const useFileExplorerStore = create<FileExplorerStore>((set, get) => ({
         children: { ...state.children, [path]: nodes },
       }));
 
-      // Save workspace path to current connection
+      // Save workspace path to current connection and add to recent files
       const connectionState = useConnectionStore.getState().connectionState;
       if (connectionState?.connectionId) {
         const savedConnections = useConnectionStore.getState().savedConnections;
         const conn = savedConnections.find(c => c.id === connectionState.connectionId);
-        if (conn && conn.workspacePath !== path) {
-          const updatedConn = { ...conn, workspacePath: path };
-          await useConnectionStore.getState().updateConnection(updatedConn);
+        if (conn) {
+          if (conn.workspacePath !== path) {
+            const updatedConn = { ...conn, workspacePath: path };
+            await useConnectionStore.getState().updateConnection(updatedConn);
+          }
+          // Add to recent files
+          const name = path.split('/').filter(Boolean).pop() || path;
+          await useRecentFilesStore.getState().addRecentFile(
+            path,
+            name,
+            connectionState.connectionId,
+            conn.name,
+            true,
+          );
         }
       }
 

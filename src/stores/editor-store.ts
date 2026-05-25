@@ -2,6 +2,8 @@ import { create } from 'zustand';
 import { invoke } from '@tauri-apps/api/core';
 import type { EditorTab } from '@/types/editor';
 import type { FileTypeInfo } from '@/types/file';
+import { useConnectionStore } from './connection-store';
+import { useRecentFilesStore } from './recent-files-store';
 
 // Maximum file size to load (10MB)
 const MAX_FILE_SIZE = 10 * 1024 * 1024;
@@ -156,6 +158,22 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
         ),
         loadingTabs: new Set([...state.loadingTabs].filter(x => x !== id)),
       }));
+
+      // Add to recent files
+      const connectionState = useConnectionStore.getState().connectionState;
+      if (connectionState?.connectionId) {
+        const savedConnections = useConnectionStore.getState().savedConnections;
+        const conn = savedConnections.find(c => c.id === connectionState.connectionId);
+        if (conn) {
+          await useRecentFilesStore.getState().addRecentFile(
+            filePath,
+            fileName,
+            connectionState.connectionId,
+            conn.name,
+            false,
+          );
+        }
+      }
 
       get().setupAutoSave(id);
     } catch (e) {

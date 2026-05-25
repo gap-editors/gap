@@ -11,6 +11,7 @@ const CONNECTIONS_FILE: &str = "connections.json";
 const WORKSPACES_FILE: &str = "workspaces.json";
 const LAYOUT_FILE: &str = "layout.json";
 const SETTINGS_FILE: &str = "settings.json";
+const RECENT_FILES_FILE: &str = "recent_files.json";
 
 pub struct StorageState {
     config_dir: Mutex<Option<PathBuf>>,
@@ -249,4 +250,78 @@ pub fn save_settings(state: &StorageState, settings: &AppSettings) -> Result<(),
 
 pub fn load_settings(state: &StorageState) -> Result<AppSettings, AppError> {
     state.read_json_or_default(SETTINGS_FILE)
+}
+
+// ---- Recent files operations ----
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RecentItem {
+    pub path: String,
+    pub name: String,
+    pub connection_id: String,
+    pub connection_name: String,
+    pub is_directory: bool,
+    pub last_opened: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct RecentFilesData {
+    pub items: Vec<RecentItem>,
+}
+
+const MAX_RECENT_ITEMS: usize = 50;
+const MAX_RECENT_PER_CONNECTION: usize = 20;
+
+pub fn add_recent_item(
+    state: &StorageState,
+    item: RecentItem,
+) -> Result<(), AppError> {
+    let mut data: RecentFilesData = state.read_json_or_default(RECENT_FILES_FILE)?;
+
+    // Remove existing entry with same path and connection
+    data.items.retain(|i| !(i.path == item.path && i.connection_id == item.connection_id));
+
+    // Add new entry at the beginning
+    data.items.insert(0, item);
+
+    // Keep only MAX_RECENT_ITEMS total
+    if data.items.len() > MAX_RECENT_ITEMS {
+        data.items.truncate(MAX_RECENT_ITEMS);
+    }
+
+    state.write_json(RECENT_FILES_FILE, &data)
+}
+
+pub fn get_recent_items(state: &StorageState) -> Result<Vec<RecentItem>, AppError> {
+    let data: RecentFilesData = state.read_json_or_default(RECENT_FILES_FILE)?;
+    Ok(data.items)
+}
+
+pub fn get_recent_items_for_connection(
+    state: &StorageState,
+    connection_id: &str,
+) -> Result<Vec<RecentItem>, AppError> {
+    let data: RecentFilesData = state.read_json_or_default(RECENT_FILES_FILE)?;
+    let mut items: Vec<RecentItem> = data.items
+        .into_iter()
+        .filter(|i| i.connection_id == connection_id)
+        .take(MAX_RECENT_PER_CONNECTION)
+        .collect();
+    items.sort_by(|a, b| b.last_opened.cmp(&a.last_opened));
+    Ok(items)
+}
+
+pub fn clear_recent_items(state: &StorageState) -> Result<(), AppError> {
+    state.write_json(RECENT_FILES_FILE, &RecentFilesData::default())
+}
+
+pub fn clear_recent_items_for_connection(
+    state: &StorageState,
+    connection_id: &str,
+) -> Result<(), AppError> {
+    let mut data: RecentFilesData = state.read_json_or_default(RECENT_FILES_FILE)?;
+    data.items.retain(|i| i.connection_id != connection_id);
+    state.write_json(RECENT_FILES_FILE, &data)
 }

@@ -32,7 +32,7 @@ export function useEditorExplorerSync() {
     if (filePath === lastSyncedPath.current) return;
     lastSyncedPath.current = filePath;
 
-    const { selectPath, expandedPaths, toggleExpanded } = useFileExplorerStore.getState();
+    const { selectPath, toggleExpanded } = useFileExplorerStore.getState();
 
     // Select the file in the explorer
     selectPath(filePath);

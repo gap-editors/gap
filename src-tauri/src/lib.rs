@@ -5,7 +5,10 @@ mod storage;
 
 use std::sync::Arc;
 
-use tauri::Manager;
+use tauri::{
+    menu::{Menu, MenuItem, Submenu, PredefinedMenuItem},
+    Emitter, Manager, Runtime,
+};
 
 use commands::terminal::ShellManager;
 use ssh::client::SSHState;
@@ -15,6 +18,92 @@ pub struct AppState {
     pub ssh: Arc<SSHState>,
     pub storage: Arc<StorageState>,
     pub shell_manager: Arc<ShellManager>,
+}
+
+// Menu item IDs
+const MENU_OPEN_FILE: &str = "open-file";
+const MENU_OPEN_FOLDER: &str = "open-folder";
+const MENU_NEW_FILE: &str = "new-file";
+const MENU_CLEAR_RECENT: &str = "clear-recent";
+
+fn create_app_menu<R: Runtime, M: Manager<R>>(manager: &M) -> Result<Menu<R>, tauri::Error> {
+    // App menu (macOS standard)
+    let app_menu = Submenu::with_items(
+        manager,
+        "",
+        true,
+        &[
+            &PredefinedMenuItem::about(manager, None, None)?,
+            &PredefinedMenuItem::separator(manager)?,
+            &PredefinedMenuItem::services(manager, None)?,
+            &PredefinedMenuItem::separator(manager)?,
+            &PredefinedMenuItem::hide(manager, None)?,
+            &PredefinedMenuItem::hide_others(manager, None)?,
+            &PredefinedMenuItem::show_all(manager, None)?,
+            &PredefinedMenuItem::separator(manager)?,
+            &PredefinedMenuItem::quit(manager, None)?,
+        ],
+    )?;
+
+    // File menu
+    let open_file = MenuItem::with_id(manager, MENU_OPEN_FILE, "Open File...", true, Some("Cmd+O"))?;
+    let open_folder = MenuItem::with_id(manager, MENU_OPEN_FOLDER, "Open Folder...", true, Some("Cmd+Shift+O"))?;
+    let new_file = MenuItem::with_id(manager, MENU_NEW_FILE, "New File...", true, Some("Cmd+N"))?;
+    let clear_recent = MenuItem::with_id(manager, MENU_CLEAR_RECENT, "Clear Menu", true, None::<&str>)?;
+
+    let recent_submenu = Submenu::with_items(
+        manager,
+        "Open Recent",
+        true,
+        &[
+            &clear_recent,
+        ],
+    )?;
+
+    let file_menu = Submenu::with_items(
+        manager,
+        "File",
+        true,
+        &[
+            &new_file,
+            &PredefinedMenuItem::separator(manager)?,
+            &open_file,
+            &open_folder,
+            &PredefinedMenuItem::separator(manager)?,
+            &recent_submenu,
+        ],
+    )?;
+
+    // Edit menu
+    let edit_menu = Submenu::with_items(
+        manager,
+        "Edit",
+        true,
+        &[
+            &PredefinedMenuItem::undo(manager, None)?,
+            &PredefinedMenuItem::redo(manager, None)?,
+            &PredefinedMenuItem::separator(manager)?,
+            &PredefinedMenuItem::cut(manager, None)?,
+            &PredefinedMenuItem::copy(manager, None)?,
+            &PredefinedMenuItem::paste(manager, None)?,
+            &PredefinedMenuItem::select_all(manager, None)?,
+        ],
+    )?;
+
+    // Window menu
+    let window_menu = Submenu::with_items(
+        manager,
+        "Window",
+        true,
+        &[
+            &PredefinedMenuItem::minimize(manager, None)?,
+            &PredefinedMenuItem::close_window(manager, None)?,
+        ],
+    )?;
+
+    let menu = Menu::with_items(manager, &[&app_menu, &file_menu, &edit_menu, &window_menu])?;
+
+    Ok(menu)
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -40,6 +129,14 @@ pub fn run() {
                 .storage
                 .set_config_dir(app_data_dir)
                 .expect("failed to set config dir");
+
+            // Set up menu
+            let menu = create_app_menu(app)?;
+            app.set_menu(menu)?;
+
+            app.on_menu_event(move |app, event| {
+                handle_menu_event(app, event);
+            });
 
             Ok(())
         })
@@ -90,7 +187,35 @@ pub fn run() {
             commands::storage::save_password_to_keychain,
             commands::storage::load_password_from_keychain,
             commands::storage::delete_password_from_keychain,
+            // Menu commands
+            commands::menu::add_recent_file,
+            commands::menu::get_recent_files,
+            commands::menu::get_recent_files_for_connection,
+            commands::menu::clear_recent_files,
+            commands::menu::clear_recent_files_for_connection,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
+}
+
+fn handle_menu_event(app: &tauri::AppHandle, event: tauri::menu::MenuEvent) {
+    match event.id.as_ref() {
+        MENU_OPEN_FILE => {
+            let _ = app.emit("menu-open-file", ());
+        }
+        MENU_OPEN_FOLDER => {
+            let _ = app.emit("menu-open-folder", ());
+        }
+        MENU_NEW_FILE => {
+            let _ = app.emit("menu-new-file", ());
+        }
+        MENU_CLEAR_RECENT => {
+            let _ = app.emit("menu-clear-recent", ());
+        }
+        id if id.starts_with("recent-") => {
+            let path = id.strip_prefix("recent-").unwrap_or("");
+            let _ = app.emit("menu-open-recent", path.to_string());
+        }
+        _ => {}
+    }
 }
