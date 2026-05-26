@@ -1,11 +1,11 @@
-import { RefreshCw, HardDrive, FolderOpen, Folder, Loader2 } from 'lucide-react';
+import { RefreshCw, HardDrive, FolderOpen, Folder, Loader2, FilePlus2, FolderPlus, File } from 'lucide-react';
 import { useFileExplorerStore } from '@/stores/file-explorer-store';
 import { useConnectionStore } from '@/stores/connection-store';
 import { FileTreeItem } from './file-tree-item';
 import { useEditorStore } from '@/stores/editor-store';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import type { FileNode } from '@/types/file';
-import { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { cn } from '@/lib/utils';
 
@@ -17,8 +17,46 @@ interface FileEntry {
   isSymlink: boolean;
 }
 
+// Inline input for creating new file/folder in the tree
+const InlineCreateInput = React.forwardRef<HTMLInputElement, {
+  type: 'file' | 'folder';
+  level: number;
+  onSubmit: () => void;
+  onKeyDown: (e: React.KeyboardEvent) => void;
+  onCancel: () => void;
+}>(({ type, level, onSubmit, onKeyDown, onCancel }, ref) => {
+  return (
+    <div
+      className="flex items-center gap-1 py-0.5 pr-2 text-sm select-none"
+      style={{ paddingLeft: `${level * 12 + 8}px` }}
+    >
+      <span className="w-3.5 shrink-0" />
+      {type === 'folder' ? (
+        <Folder className="w-4 h-4 text-blue-400 shrink-0" />
+      ) : (
+        <File className="w-4 h-4 text-muted-foreground shrink-0" />
+      )}
+      <input
+        ref={ref}
+        className="flex-1 min-w-0 h-5 px-1 text-sm bg-transparent border border-ring rounded-sm outline-none"
+        placeholder={type === 'folder' ? 'folder name' : 'file name'}
+        onKeyDown={onKeyDown}
+        onBlur={(e) => {
+          // Only cancel if the input is empty; submit otherwise
+          if (e.currentTarget.value.trim()) {
+            onSubmit();
+          } else {
+            onCancel();
+          }
+        }}
+      />
+    </div>
+  );
+});
+InlineCreateInput.displayName = 'InlineCreateInput';
+
 export function FileExplorer() {
-  const { rootNodes, children, currentPath, isLoading, error, expandedPaths, refresh, loadDirectory } =
+  const { rootNodes, children, currentPath, isLoading, error, expandedPaths, refresh, loadDirectory, createFile, createDirectory } =
     useFileExplorerStore();
   const connectionState = useConnectionStore((s) => s.connectionState);
   const openRemoteFile = useEditorStore((s) => s.openRemoteFile);
@@ -28,6 +66,49 @@ export function FileExplorer() {
   const [selectedSuggestion, setSelectedSuggestion] = useState(-1);
   const [isLoadingSuggestions, setIsLoadingSuggestions] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+
+  // Inline creation state
+  const [creatingIn, setCreatingIn] = useState<{ parentPath: string; type: 'file' | 'folder' } | null>(null);
+  const createInputRef = useRef<HTMLInputElement>(null);
+  const [contextMenuPos, setContextMenuPos] = useState<{ x: number; y: number } | null>(null);
+
+  // Auto-focus when creating
+  useEffect(() => {
+    if (creatingIn) {
+      // Use requestAnimationFrame to ensure the input is mounted
+      requestAnimationFrame(() => {
+        createInputRef.current?.focus();
+      });
+    }
+  }, [creatingIn]);
+
+  const handleCreateSubmit = async () => {
+    if (!creatingIn) return;
+    const name = createInputRef.current?.value.trim();
+    if (!name) {
+      setCreatingIn(null);
+      return;
+    }
+    try {
+      if (creatingIn.type === 'file') {
+        await createFile(creatingIn.parentPath, name);
+      } else {
+        await createDirectory(creatingIn.parentPath, name);
+      }
+    } catch {
+      // Error handled by store
+    }
+    setCreatingIn(null);
+  };
+
+  const handleCreateKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      handleCreateSubmit();
+    } else if (e.key === 'Escape') {
+      setCreatingIn(null);
+    }
+  };
 
   const handleFileClick = (node: FileNode) => {
     openRemoteFile(node.path, node.name);
@@ -41,7 +122,6 @@ export function FileExplorer() {
     setSuggestions([]);
   };
 
-  // Parse path to get parent and partial name
   const parsePathInput = (input: string): { parent: string; partial: string } => {
     const lastSlash = input.lastIndexOf('/');
     if (lastSlash === -1) {
@@ -56,7 +136,6 @@ export function FileExplorer() {
     };
   };
 
-  // Fetch suggestions based on current input
   const fetchSuggestions = useCallback(async (path: string) => {
     const { parent, partial } = parsePathInput(path);
 
@@ -80,7 +159,6 @@ export function FileExplorer() {
     }
   }, []);
 
-  // Debounce and fetch suggestions on input change
   useEffect(() => {
     if (!showOpenDialog) return;
 
@@ -95,12 +173,10 @@ export function FileExplorer() {
     return () => clearTimeout(timer);
   }, [openPath, showOpenDialog, fetchSuggestions]);
 
-  // Reset state when dialog opens/closes
   useEffect(() => {
     if (showOpenDialog) {
       setSuggestions([]);
       setSelectedSuggestion(-1);
-      // Initialize with home path
       const conn = useConnectionStore.getState().connectionState;
       if (conn?.currentPath) {
         setOpenPath(conn.currentPath);
@@ -173,6 +249,63 @@ export function FileExplorer() {
     setSuggestions([]);
   };
 
+  // Flatten tree for rendering, inserting inline create inputs at correct positions
+  const renderItems = (): React.ReactNode[] => {
+    const items: React.ReactNode[] = [];
+
+    const addNodes = (nodes: FileNode[], level: number) => {
+      for (const node of nodes) {
+        items.push(
+          <FileTreeItem
+            key={node.path}
+            node={node}
+            level={level}
+            onFileClick={handleFileClick}
+            onCreateFile={(parentPath) => setCreatingIn({ parentPath, type: 'file' })}
+            onCreateFolder={(parentPath) => setCreatingIn({ parentPath, type: 'folder' })}
+          />
+        );
+        if (node.isDir && expandedPaths.has(node.path)) {
+          const childNodes = children[node.path] ?? [];
+          addNodes(childNodes, level + 1);
+          // Show inline creation after expanded folder's children
+          if (creatingIn && creatingIn.parentPath === node.path) {
+            items.push(
+              <InlineCreateInput
+                key={`create-${node.path}`}
+                ref={createInputRef}
+                type={creatingIn.type}
+                level={level + 1}
+                onSubmit={handleCreateSubmit}
+                onKeyDown={handleCreateKeyDown}
+                onCancel={() => setCreatingIn(null)}
+              />
+            );
+          }
+        }
+      }
+    };
+
+    addNodes(rootNodes, 0);
+
+    // Root-level creation (creating in currentPath)
+    if (creatingIn && creatingIn.parentPath === currentPath) {
+      items.push(
+        <InlineCreateInput
+          key="create-root"
+          ref={createInputRef}
+          type={creatingIn.type}
+          level={0}
+          onSubmit={handleCreateSubmit}
+          onKeyDown={handleCreateKeyDown}
+          onCancel={() => setCreatingIn(null)}
+        />
+      );
+    }
+
+    return items;
+  };
+
   if (connectionState?.status !== 'connected') {
     return (
       <div className="flex flex-col h-full">
@@ -188,24 +321,6 @@ export function FileExplorer() {
     );
   }
 
-  // Flatten tree for rendering
-  const renderItems = (): { node: FileNode; level: number }[] => {
-    const items: { node: FileNode; level: number }[] = [];
-
-    const addNodes = (nodes: FileNode[], level: number) => {
-      for (const node of nodes) {
-        items.push({ node, level });
-        if (node.isDir && expandedPaths.has(node.path)) {
-          const childNodes = children[node.path] ?? [];
-          addNodes(childNodes, level + 1);
-        }
-      }
-    };
-
-    addNodes(rootNodes, 0);
-    return items;
-  };
-
   return (
     <div className="flex flex-col h-full select-none">
       <div className="flex items-center justify-between px-4 py-2 shrink-0">
@@ -213,6 +328,24 @@ export function FileExplorer() {
           Explorer
         </span>
         <div className="flex items-center gap-0.5">
+          {currentPath && (
+            <>
+              <button
+                onClick={() => setCreatingIn({ parentPath: currentPath, type: 'file' })}
+                className="p-1 text-muted-foreground hover:text-foreground hover:bg-accent rounded transition-colors cursor-pointer"
+                title="New File"
+              >
+                <FilePlus2 className="w-3.5 h-3.5" />
+              </button>
+              <button
+                onClick={() => setCreatingIn({ parentPath: currentPath, type: 'folder' })}
+                className="p-1 text-muted-foreground hover:text-foreground hover:bg-accent rounded transition-colors cursor-pointer"
+                title="New Folder"
+              >
+                <FolderPlus className="w-3.5 h-3.5" />
+              </button>
+            </>
+          )}
           <button
             onClick={() => setShowOpenDialog(true)}
             className="p-1 text-muted-foreground hover:text-foreground hover:bg-accent rounded transition-colors cursor-pointer"
@@ -241,12 +374,20 @@ export function FileExplorer() {
       )}
 
       <ScrollArea className="flex-1 h-0">
-        <div className="py-0.5">
+        <div
+          className="py-0.5"
+          onContextMenu={(e) => {
+            if (!currentPath) return;
+            if ((e.target as HTMLElement).closest('[data-tree-item]')) return;
+            e.preventDefault();
+            setContextMenuPos({ x: e.clientX, y: e.clientY });
+          }}
+        >
           {isLoading && rootNodes.length === 0 ? (
             <div className="flex items-center justify-center py-8 text-xs text-muted-foreground">
               Loading...
             </div>
-          ) : rootNodes.length === 0 ? (
+          ) : rootNodes.length === 0 && !creatingIn ? (
             <div className="flex flex-col items-center justify-center py-8 text-xs text-muted-foreground gap-2">
               <FolderOpen className="w-6 h-6 opacity-50" />
               <span>No folder open</span>
@@ -258,17 +399,42 @@ export function FileExplorer() {
               </button>
             </div>
           ) : (
-            renderItems().map(({ node, level }) => (
-              <FileTreeItem
-                key={node.path}
-                node={node}
-                level={level}
-                onFileClick={handleFileClick}
-              />
-            ))
+            renderItems()
           )}
         </div>
       </ScrollArea>
+
+      {/* Blank area context menu */}
+      {contextMenuPos && currentPath && (
+        <>
+          <div className="fixed inset-0 z-40" onClick={() => setContextMenuPos(null)} onContextMenu={(e) => { e.preventDefault(); setContextMenuPos(null); }} />
+          <div
+            className="fixed z-50 min-w-40 bg-popover border border-border rounded-lg shadow-lg p-1 text-sm"
+            style={{ left: contextMenuPos.x, top: contextMenuPos.y }}
+          >
+            <button
+              className="w-full text-left px-3 py-1.5 hover:bg-accent rounded transition-colors flex items-center gap-2"
+              onClick={() => {
+                setCreatingIn({ parentPath: currentPath, type: 'file' });
+                setContextMenuPos(null);
+              }}
+            >
+              <FilePlus2 className="w-3.5 h-3.5" />
+              New File
+            </button>
+            <button
+              className="w-full text-left px-3 py-1.5 hover:bg-accent rounded transition-colors flex items-center gap-2"
+              onClick={() => {
+                setCreatingIn({ parentPath: currentPath, type: 'folder' });
+                setContextMenuPos(null);
+              }}
+            >
+              <FolderPlus className="w-3.5 h-3.5" />
+              New Folder
+            </button>
+          </div>
+        </>
+      )}
 
       {/* Open Folder Dialog */}
       {showOpenDialog && (
@@ -288,7 +454,6 @@ export function FileExplorer() {
                 autoFocus
               />
 
-              {/* Suggestions dropdown */}
               {suggestions.length > 0 && (
                 <div className="absolute z-[100] w-full mt-1 bg-zinc-800 border border-border rounded-lg shadow-xl max-h-80 overflow-y-auto">
                   {suggestions.map((entry, index) => (
@@ -311,7 +476,6 @@ export function FileExplorer() {
                 </div>
               )}
 
-              {/* Loading indicator */}
               {isLoadingSuggestions && (
                 <div className="absolute right-3 top-1/2 -translate-y-1/2">
                   <Loader2 className="w-4 h-4 animate-spin text-muted-foreground" />

@@ -1,5 +1,5 @@
 import { cn } from '@/lib/utils';
-import { File, Folder, FolderOpen, ChevronRight } from 'lucide-react';
+import { File, Folder, FolderOpen, ChevronRight, FilePlus2, FolderPlus, Pencil, Trash2 } from 'lucide-react';
 import type { FileNode } from '@/types/file';
 import { useFileExplorerStore } from '@/stores/file-explorer-store';
 import { useState, useEffect, useRef } from 'react';
@@ -8,14 +8,20 @@ interface FileTreeItemProps {
   node: FileNode;
   level: number;
   onFileClick: (node: FileNode) => void;
+  onCreateFile?: (parentPath: string) => void;
+  onCreateFolder?: (parentPath: string) => void;
+  onRename?: (path: string, currentName: string) => void;
 }
 
-export function FileTreeItem({ node, level, onFileClick }: FileTreeItemProps) {
-  const { expandedPaths, toggleExpanded, selectedPath, selectPath } = useFileExplorerStore();
+export function FileTreeItem({ node, level, onFileClick, onCreateFile, onCreateFolder, onRename }: FileTreeItemProps) {
+  const { expandedPaths, toggleExpanded, selectedPath, selectPath, deleteItem } = useFileExplorerStore();
   const isExpanded = expandedPaths.has(node.path);
   const isSelected = selectedPath === node.path;
   const isDir = node.isDir;
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null);
+  const [isRenaming, setIsRenaming] = useState(false);
+  const [renameValue, setRenameValue] = useState(node.name);
+  const renameInputRef = useRef<HTMLInputElement>(null);
   const itemRef = useRef<HTMLDivElement>(null);
 
   // Auto-scroll into view when selected
@@ -25,10 +31,22 @@ export function FileTreeItem({ node, level, onFileClick }: FileTreeItemProps) {
     }
   }, [isSelected]);
 
-  const handleClick = (e: React.MouseEvent) => {
-    // Only handle left click
-    if (e.button !== 0) return;
+  // Focus rename input
+  useEffect(() => {
+    if (isRenaming && renameInputRef.current) {
+      renameInputRef.current.focus();
+      // Select name without extension
+      const dotIndex = renameValue.lastIndexOf('.');
+      renameInputRef.current.setSelectionRange(
+        0,
+        dotIndex > 0 ? dotIndex : renameValue.length
+      );
+    }
+  }, [isRenaming, renameValue]);
 
+  const handleClick = (e: React.MouseEvent) => {
+    if (e.button !== 0) return;
+    if (isRenaming) return;
     e.preventDefault();
     selectPath(node.path);
     if (isDir) {
@@ -50,36 +68,40 @@ export function FileTreeItem({ node, level, onFileClick }: FileTreeItemProps) {
     setContextMenu(null);
   };
 
-  const handleNewFile = () => {
-    const name = prompt('New file name:');
-    if (name) {
-      useFileExplorerStore.getState().createFile(node.path, name);
-    }
+  const handleStartRename = () => {
     closeContextMenu();
+    setRenameValue(node.name);
+    setIsRenaming(true);
   };
 
-  const handleNewFolder = () => {
-    const name = prompt('New folder name:');
-    if (name) {
-      useFileExplorerStore.getState().createDirectory(node.path, name);
-    }
-    closeContextMenu();
-  };
-
-  const handleRename = () => {
-    const newName = prompt('Rename to:', node.name);
+  const handleRenameSubmit = async () => {
+    const newName = renameValue.trim();
     if (newName && newName !== node.name) {
       const parentPath = node.path.substring(0, node.path.lastIndexOf('/'));
-      useFileExplorerStore.getState().renameItem(node.path, `${parentPath}/${newName}`);
+      const newPath = `${parentPath}/${newName}`;
+      await useFileExplorerStore.getState().renameItem(node.path, newPath);
     }
-    closeContextMenu();
+    setIsRenaming(false);
+  };
+
+  const handleRenameKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      handleRenameSubmit();
+    } else if (e.key === 'Escape') {
+      setIsRenaming(false);
+    }
   };
 
   const handleDelete = () => {
-    if (confirm(`Delete "${node.name}"?`)) {
-      useFileExplorerStore.getState().deleteItem(node.path, isDir);
-    }
     closeContextMenu();
+    // Use a more VSCode-like approach with a simple confirmation
+    const confirmMsg = isDir
+      ? `Are you sure you want to delete '${node.name}' and its contents?`
+      : `Are you sure you want to delete '${node.name}'?`;
+    if (confirm(confirmMsg)) {
+      deleteItem(node.path, isDir);
+    }
   };
 
   const getFileIcon = () => {
@@ -97,6 +119,7 @@ export function FileTreeItem({ node, level, onFileClick }: FileTreeItemProps) {
     <>
       <div
         ref={itemRef}
+        data-tree-item
         className={cn(
           'flex items-center gap-1 py-0.5 pr-2 cursor-pointer hover:bg-accent/50 text-sm select-none',
           isSelected && 'bg-accent text-accent-foreground'
@@ -117,52 +140,70 @@ export function FileTreeItem({ node, level, onFileClick }: FileTreeItemProps) {
           <span className="w-3.5 shrink-0" />
         )}
         {getFileIcon()}
-        <span className="truncate ml-0.5">{node.name}</span>
+        {isRenaming ? (
+          <input
+            ref={renameInputRef}
+            className="flex-1 min-w-0 h-5 px-1 text-sm bg-transparent border border-ring rounded-sm outline-none"
+            value={renameValue}
+            onChange={(e) => setRenameValue(e.target.value)}
+            onKeyDown={handleRenameKeyDown}
+            onBlur={handleRenameSubmit}
+          />
+        ) : (
+          <span className="truncate ml-0.5">{node.name}</span>
+        )}
       </div>
 
       {/* Context Menu */}
       {contextMenu && (
         <>
-          {/* Backdrop to close menu */}
           <div
             className="fixed inset-0 z-40"
             onClick={closeContextMenu}
             onContextMenu={(e) => { e.preventDefault(); closeContextMenu(); }}
           />
-
-          {/* Menu */}
           <div
-            className="fixed z-50 min-w-32 bg-popover border border-border rounded-lg shadow-lg p-1 text-sm"
+            className="fixed z-50 min-w-40 bg-popover border border-border rounded-lg shadow-lg p-1 text-sm"
             style={{ left: contextMenu.x, top: contextMenu.y }}
           >
             {isDir && (
               <>
                 <button
-                  className="w-full text-left px-3 py-1.5 hover:bg-accent rounded transition-colors"
-                  onClick={handleNewFile}
+                  className="w-full text-left px-3 py-1.5 hover:bg-accent rounded transition-colors flex items-center gap-2"
+                  onClick={() => {
+                    onCreateFile?.(node.path);
+                    closeContextMenu();
+                  }}
                 >
+                  <FilePlus2 className="w-3.5 h-3.5" />
                   New File
                 </button>
                 <button
-                  className="w-full text-left px-3 py-1.5 hover:bg-accent rounded transition-colors"
-                  onClick={handleNewFolder}
+                  className="w-full text-left px-3 py-1.5 hover:bg-accent rounded transition-colors flex items-center gap-2"
+                  onClick={() => {
+                    onCreateFolder?.(node.path);
+                    closeContextMenu();
+                  }}
                 >
+                  <FolderPlus className="w-3.5 h-3.5" />
                   New Folder
                 </button>
                 <div className="my-1 border-t border-border" />
               </>
             )}
             <button
-              className="w-full text-left px-3 py-1.5 hover:bg-accent rounded transition-colors"
-              onClick={handleRename}
+              className="w-full text-left px-3 py-1.5 hover:bg-accent rounded transition-colors flex items-center gap-2"
+              onClick={handleStartRename}
             >
+              <Pencil className="w-3.5 h-3.5" />
               Rename
             </button>
             <div className="my-1 border-t border-border" />
             <button
-              className="w-full text-left px-3 py-1.5 hover:bg-accent rounded transition-colors text-destructive"
+              className="w-full text-left px-3 py-1.5 hover:bg-accent rounded transition-colors flex items-center gap-2 text-destructive"
               onClick={handleDelete}
             >
+              <Trash2 className="w-3.5 h-3.5" />
               Delete
             </button>
           </div>
