@@ -56,7 +56,7 @@ const InlineCreateInput = React.forwardRef<HTMLInputElement, {
 InlineCreateInput.displayName = 'InlineCreateInput';
 
 export function FileExplorer() {
-  const { rootNodes, children, currentPath, isLoading, error, expandedPaths, refresh, loadDirectory, createFile, createDirectory } =
+  const { rootNodes, children, currentPath, isLoading, error, expandedPaths, refresh, loadDirectory, createFile, createDirectory, toggleExpanded, selectedPath, selectPath } =
     useFileExplorerStore();
   const connectionState = useConnectionStore((s) => s.connectionState);
   const openRemoteFile = useEditorStore((s) => s.openRemoteFile);
@@ -108,6 +108,48 @@ export function FileExplorer() {
     } else if (e.key === 'Escape') {
       setCreatingIn(null);
     }
+  };
+
+  // Handle creating file/folder in a directory, expanding it first if needed
+  const handleCreateInDirectory = async (parentPath: string, type: 'file' | 'folder') => {
+    // If the directory is not expanded, expand it first
+    if (!expandedPaths.has(parentPath)) {
+      await toggleExpanded(parentPath);
+    }
+    setCreatingIn({ parentPath, type });
+  };
+
+  // Find a FileNode by path in the tree
+  const findNodeByPath = (path: string): FileNode | null => {
+    const search = (nodes: FileNode[]): FileNode | null => {
+      for (const node of nodes) {
+        if (node.path === path) return node;
+        if (node.isDir && children[node.path]) {
+          const found = search(children[node.path]);
+          if (found) return found;
+        }
+      }
+      return null;
+    };
+    return search(rootNodes);
+  };
+
+  // Get the target directory for creating new file/folder from toolbar
+  const getTargetDirectory = (): string => {
+    if (selectedPath) {
+      const selectedNode = findNodeByPath(selectedPath);
+      // If a directory is selected, create inside it
+      if (selectedNode?.isDir) {
+        return selectedPath;
+      }
+      // If a file is selected, create in its parent directory
+      const lastSlash = selectedPath.lastIndexOf('/');
+      if (lastSlash > 0) {
+        return selectedPath.substring(0, lastSlash);
+      }
+    }
+    // Fallback to current path
+    return currentPath;
   };
 
   const handleFileClick = (node: FileNode) => {
@@ -261,8 +303,8 @@ export function FileExplorer() {
             node={node}
             level={level}
             onFileClick={handleFileClick}
-            onCreateFile={(parentPath) => setCreatingIn({ parentPath, type: 'file' })}
-            onCreateFolder={(parentPath) => setCreatingIn({ parentPath, type: 'folder' })}
+            onCreateFile={(parentPath) => handleCreateInDirectory(parentPath, 'file')}
+            onCreateFolder={(parentPath) => handleCreateInDirectory(parentPath, 'folder')}
           />
         );
         if (node.isDir && expandedPaths.has(node.path)) {
@@ -331,14 +373,14 @@ export function FileExplorer() {
           {currentPath && (
             <>
               <button
-                onClick={() => setCreatingIn({ parentPath: currentPath, type: 'file' })}
+                onClick={() => handleCreateInDirectory(getTargetDirectory(), 'file')}
                 className="p-1 text-muted-foreground hover:text-foreground hover:bg-accent rounded transition-colors cursor-pointer"
                 title="New File"
               >
                 <FilePlus2 className="w-3.5 h-3.5" />
               </button>
               <button
-                onClick={() => setCreatingIn({ parentPath: currentPath, type: 'folder' })}
+                onClick={() => handleCreateInDirectory(getTargetDirectory(), 'folder')}
                 className="p-1 text-muted-foreground hover:text-foreground hover:bg-accent rounded transition-colors cursor-pointer"
                 title="New Folder"
               >
@@ -375,7 +417,13 @@ export function FileExplorer() {
 
       <ScrollArea className="flex-1 h-0">
         <div
-          className="py-0.5"
+          className="py-0.5 min-h-full"
+          onClick={(e) => {
+            // Only handle clicks on the container itself (blank area)
+            if ((e.target as HTMLElement).closest('[data-tree-item]')) return;
+            if (!currentPath) return;
+            selectPath(currentPath);
+          }}
           onContextMenu={(e) => {
             if (!currentPath) return;
             if ((e.target as HTMLElement).closest('[data-tree-item]')) return;
