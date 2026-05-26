@@ -1,5 +1,5 @@
 import { cn } from '@/lib/utils';
-import { File, Folder, FolderOpen, ChevronRight, FilePlus2, FolderPlus, Pencil, Trash2 } from 'lucide-react';
+import { File, Folder, FolderOpen, ChevronRight, FilePlus2, FolderPlus, Pencil, Trash2, AlertTriangle } from 'lucide-react';
 import type { FileNode } from '@/types/file';
 import { useFileExplorerStore } from '@/stores/file-explorer-store';
 import { useState, useEffect, useRef } from 'react';
@@ -21,6 +21,7 @@ export function FileTreeItem({ node, level, onFileClick, onCreateFile, onCreateF
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null);
   const [isRenaming, setIsRenaming] = useState(false);
   const [renameValue, setRenameValue] = useState(node.name);
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const renameInputRef = useRef<HTMLInputElement>(null);
   const itemRef = useRef<HTMLDivElement>(null);
 
@@ -93,15 +94,14 @@ export function FileTreeItem({ node, level, onFileClick, onCreateFile, onCreateF
     }
   };
 
-  const handleDelete = () => {
+  const handleDeleteClick = () => {
     closeContextMenu();
-    // Use a more VSCode-like approach with a simple confirmation
-    const confirmMsg = isDir
-      ? `Are you sure you want to delete '${node.name}' and its contents?`
-      : `Are you sure you want to delete '${node.name}'?`;
-    if (confirm(confirmMsg)) {
-      deleteItem(node.path, isDir);
-    }
+    setShowDeleteConfirm(true);
+  };
+
+  const handleConfirmDelete = () => {
+    deleteItem(node.path, isDir);
+    setShowDeleteConfirm(false);
   };
 
   const getFileIcon = () => {
@@ -201,13 +201,60 @@ export function FileTreeItem({ node, level, onFileClick, onCreateFile, onCreateF
             <div className="my-1 border-t border-border" />
             <button
               className="w-full text-left px-3 py-1.5 hover:bg-accent rounded transition-colors flex items-center gap-2 text-destructive"
-              onClick={handleDelete}
+              onClick={handleDeleteClick}
             >
               <Trash2 className="w-3.5 h-3.5" />
               Delete
             </button>
           </div>
         </>
+      )}
+
+      {/* Delete Confirmation Dialog */}
+      {showDeleteConfirm && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center">
+          <div
+            className="absolute inset-0 bg-black/60"
+            onClick={() => setShowDeleteConfirm(false)}
+          />
+          <div className="relative bg-zinc-900 border border-border rounded-lg shadow-xl w-full max-w-sm mx-4">
+            <div className="p-4">
+              <div className="flex items-start gap-3">
+                <div className="shrink-0 w-10 h-10 rounded-full bg-destructive/10 flex items-center justify-center">
+                  <AlertTriangle className="w-5 h-5 text-destructive" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <h3 className="text-sm font-medium">Confirm Delete</h3>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    {isDir ? (
+                      <>
+                        Are you sure you want to delete <span className="text-foreground font-medium">'{node.name}'</span> and all its contents? This action cannot be undone.
+                      </>
+                    ) : (
+                      <>
+                        Are you sure you want to permanently delete <span className="text-foreground font-medium">'{node.name}'</span>? This action cannot be undone.
+                      </>
+                    )}
+                  </p>
+                </div>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 px-4 py-3 border-t border-border bg-muted/30 rounded-b-lg">
+              <button
+                onClick={() => setShowDeleteConfirm(false)}
+                className="px-3 py-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors rounded hover:bg-accent"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleConfirmDelete}
+                className="px-3 py-1.5 text-sm bg-destructive hover:bg-destructive/90 text-white rounded transition-colors"
+              >
+                Delete
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </>
   );
