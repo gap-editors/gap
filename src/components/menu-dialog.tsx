@@ -177,6 +177,7 @@ export function MenuDialog() {
   const connectionState = useConnectionStore((s) => s.connectionState);
   const savedConnections = useConnectionStore((s) => s.savedConnections);
   const loadDirectory = useFileExplorerStore((s) => s.loadDirectory);
+  const explorerCurrentPath = useFileExplorerStore((s) => s.currentPath);
   const openRemoteFile = useEditorStore((s) => s.openRemoteFile);
   const createFile = useFileExplorerStore((s) => s.createFile);
   const addRecentFile = useRecentFilesStore((s) => s.addRecentFile);
@@ -185,16 +186,18 @@ export function MenuDialog() {
     setMenuDialogHandler((state) => {
       setIsOpen(state.isOpen);
       setDialogType(state.type);
-      if (connectionState?.workspacePath) {
+      // Prefer the file explorer's current path (the folder user is browsing)
+      const explorerPath = useFileExplorerStore.getState().currentPath;
+      if (explorerPath) {
+        setCurrentPath(explorerPath);
+      } else if (connectionState?.workspacePath) {
         setCurrentPath(connectionState.workspacePath);
-      } else if (connectionState?.currentPath) {
-        setCurrentPath(connectionState.currentPath);
       } else {
         setCurrentPath('/');
       }
       setNewFileName('');
     });
-  }, [connectionState]);
+  }, [connectionState, explorerCurrentPath]);
 
   const handleOpenFile = async (path: string, name: string, _isDirectory: boolean) => {
     if (!connectionState) return;

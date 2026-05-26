@@ -249,21 +249,28 @@ pub fn detect_file_type(state: &SSHState, path: &str) -> Result<FileTypeInfo, Ap
             || mime_output == "application/x-sh"
             || mime_output == "application/x-shellscript"
             || mime_output == "application/x-yaml"
+            || mime_output == "application/x-empty"
+            || mime_output == "inode/x-empty"
             || desc_output.to_lowercase().contains("text")
-            || desc_output.to_lowercase().contains("script");
+            || desc_output.to_lowercase().contains("script")
+            || desc_output.to_lowercase().contains("empty");
 
         let is_executable = mime_output == "application/x-executable"
             || mime_output == "application/x-pie-executable"
             || mime_output == "application/x-mach-binary"
             || desc_output.to_lowercase().contains("executable");
 
+        let is_empty = mime_output == "application/x-empty"
+            || mime_output == "inode/x-empty"
+            || desc_output.to_lowercase().contains("empty");
+
         Ok(FileTypeInfo {
             mime_type: mime_output.clone(),
             description: desc_output,
             is_text,
-            is_binary: !is_text && !mime_output.starts_with("inode/"),
+            is_binary: !is_text && !is_empty && !mime_output.starts_with("inode/"),
             is_executable,
-            can_open: is_text,
+            can_open: is_text || is_empty,
         })
     })
 }

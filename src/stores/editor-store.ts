@@ -111,6 +111,56 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
     });
 
     try {
+      // Check file size first — empty files (0 bytes) are always openable as text
+      const fileInfo = await invoke<{ size: number }>('get_file_info', { path: filePath });
+
+      if (!get().loadingTabs.has(id)) return;
+
+      if (fileInfo.size === 0) {
+        // Empty file — open directly as text
+        const language = getLanguageFromPath(filePath);
+        set((state) => ({
+          tabs: state.tabs.map((t) =>
+            t.id === id
+              ? { ...t, content: '', originalContent: '', isLoading: false, language }
+              : t
+          ),
+          loadingTabs: new Set([...state.loadingTabs].filter(x => x !== id)),
+        }));
+
+        // Add to recent files
+        const connectionState = useConnectionStore.getState().connectionState;
+        if (connectionState?.connectionId) {
+          const savedConnections = useConnectionStore.getState().savedConnections;
+          const conn = savedConnections.find(c => c.id === connectionState.connectionId);
+          if (conn) {
+            await useRecentFilesStore.getState().addRecentFile(
+              filePath,
+              fileName,
+              connectionState.connectionId,
+              conn.name,
+              false,
+            );
+          }
+        }
+
+        get().setupAutoSave(id);
+        return;
+      }
+
+      if (fileInfo.size > MAX_FILE_SIZE) {
+        const sizeMB = (fileInfo.size / (1024 * 1024)).toFixed(2);
+        set((state) => ({
+          tabs: state.tabs.map((t) =>
+            t.id === id
+              ? { ...t, isLoading: false, isReadOnly: true, content: `[File too large]\n\nThis file is ${sizeMB}MB which exceeds the 10MB limit.\n\nLarge files cannot be opened in the editor for performance reasons.` }
+              : t
+          ),
+          loadingTabs: new Set([...state.loadingTabs].filter(x => x !== id)),
+        }));
+        return;
+      }
+
       const typeInfo = await invoke<FileTypeInfo>('detect_file_type', { path: filePath });
 
       if (!get().loadingTabs.has(id)) return;
@@ -120,23 +170,6 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
           tabs: state.tabs.map((t) =>
             t.id === id
               ? { ...t, isLoading: false, isReadOnly: true, content: `[Binary file]\n\nThis file cannot be opened in the editor.\n\nType: ${typeInfo.description}` }
-              : t
-          ),
-          loadingTabs: new Set([...state.loadingTabs].filter(x => x !== id)),
-        }));
-        return;
-      }
-
-      const fileInfo = await invoke<{ size: number }>('get_file_info', { path: filePath });
-
-      if (!get().loadingTabs.has(id)) return;
-
-      if (fileInfo.size > MAX_FILE_SIZE) {
-        const sizeMB = (fileInfo.size / (1024 * 1024)).toFixed(2);
-        set((state) => ({
-          tabs: state.tabs.map((t) =>
-            t.id === id
-              ? { ...t, isLoading: false, isReadOnly: true, content: `[File too large]\n\nThis file is ${sizeMB}MB which exceeds the 10MB limit.\n\nLarge files cannot be opened in the editor for performance reasons.` }
               : t
           ),
           loadingTabs: new Set([...state.loadingTabs].filter(x => x !== id)),
