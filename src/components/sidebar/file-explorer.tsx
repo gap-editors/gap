@@ -112,8 +112,9 @@ export function FileExplorer() {
 
   // Handle creating file/folder in a directory, expanding it first if needed
   const handleCreateInDirectory = async (parentPath: string, type: 'file' | 'folder') => {
-    // If the directory is not expanded, expand it first
-    if (!expandedPaths.has(parentPath)) {
+    // currentPath's contents are already shown in rootNodes, no need to expand
+    // Only expand if it's a subdirectory in the tree that's not yet expanded
+    if (parentPath !== currentPath && !expandedPaths.has(parentPath)) {
       await toggleExpanded(parentPath);
     }
     setCreatingIn({ parentPath, type });
@@ -137,6 +138,10 @@ export function FileExplorer() {
   // Get the target directory for creating new file/folder from toolbar
   const getTargetDirectory = (): string => {
     if (selectedPath) {
+      // If currentPath is selected, create in currentPath
+      if (selectedPath === currentPath) {
+        return currentPath;
+      }
       const selectedNode = findNodeByPath(selectedPath);
       // If a directory is selected, create inside it
       if (selectedNode?.isDir) {
