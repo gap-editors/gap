@@ -19,6 +19,7 @@ interface EditorStore {
   loadingTabs: Set<string>;
   pendingClose: PendingClose | null;
   autoSaveTimers: Map<string, ReturnType<typeof setTimeout>>;
+  highlightLine: { tabId: string; lineNumber: number } | null;
 
   openFile: (filePath: string, fileName: string, content: string, language?: string) => void;
   closeTab: (tabId: string) => void;
@@ -31,12 +32,14 @@ interface EditorStore {
   markTabAsSaved: (tabId: string) => void;
   saveCurrentFile: () => Promise<void>;
   saveTab: (tabId: string) => Promise<void>;
-  openRemoteFile: (filePath: string, fileName: string) => Promise<void>;
+  openRemoteFile: (filePath: string, fileName: string, lineNumber?: number) => Promise<void>;
   cancelLoading: (tabId: string) => void;
   confirmClose: (save: boolean) => Promise<void>;
   cancelPendingClose: () => void;
   setupAutoSave: (tabId: string) => void;
   clearAutoSave: (tabId: string) => void;
+  setHighlightLine: (tabId: string, lineNumber: number) => void;
+  clearHighlightLine: () => void;
 }
 
 export const useEditorStore = create<EditorStore>((set, get) => ({
@@ -45,6 +48,15 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
   loadingTabs: new Set(),
   pendingClose: null,
   autoSaveTimers: new Map(),
+  highlightLine: null,
+
+  setHighlightLine: (tabId: string, lineNumber: number) => {
+    set({ highlightLine: { tabId, lineNumber } });
+  },
+
+  clearHighlightLine: () => {
+    set({ highlightLine: null });
+  },
 
   openFile: (filePath, fileName, content, language) => {
     const { tabs } = get();
@@ -78,11 +90,15 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
     get().setupAutoSave(id);
   },
 
-  openRemoteFile: async (filePath, fileName) => {
+  openRemoteFile: async (filePath, fileName, lineNumber) => {
     const { tabs, loadingTabs } = get();
     const existing = tabs.find((t) => t.filePath === filePath);
     if (existing) {
       set({ activeTabId: existing.id });
+      // Jump to line if specified
+      if (lineNumber && lineNumber > 0) {
+        get().setHighlightLine(existing.id, lineNumber);
+      }
       return;
     }
 
@@ -96,7 +112,7 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
       isModified: false,
       isLoading: true,
       isReadOnly: false,
-      cursorLine: 0,
+      cursorLine: lineNumber ? lineNumber - 1 : 0,
       cursorColumn: 0,
       openedAt: new Date().toISOString(),
     };

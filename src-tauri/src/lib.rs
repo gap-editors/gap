@@ -160,6 +160,7 @@ pub fn run() {
             commands::files::file_exists,
             commands::files::detect_file_type,
             commands::files::read_link,
+            commands::files::search_files,
             // Transfer commands
             commands::transfer::upload_file,
             commands::transfer::download_file,

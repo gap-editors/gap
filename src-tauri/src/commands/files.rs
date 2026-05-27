@@ -1,7 +1,7 @@
 use tauri::State;
 
 use crate::error::AppError;
-use crate::ssh::sftp::{FileEntry, FileInfo, FileTypeInfo};
+use crate::ssh::sftp::{ContentSearchOptions, FileEntry, FileInfo, FileSearchResult, FileTypeInfo};
 use crate::AppState;
 
 #[tauri::command]
@@ -152,4 +152,33 @@ pub async fn read_link(
     tokio::task::spawn_blocking(move || crate::ssh::sftp::read_link(&ssh, &path))
         .await
         .map_err(|e| AppError::Connection(e.to_string()))?
+}
+
+#[tauri::command]
+pub async fn search_files(
+    state: State<'_, AppState>,
+    root_path: String,
+    query: String,
+    case_sensitive: Option<bool>,
+    whole_word: Option<bool>,
+    use_regex: Option<bool>,
+    include_pattern: Option<String>,
+    exclude_pattern: Option<String>,
+) -> Result<Vec<FileSearchResult>, AppError> {
+    let ssh = state.ssh.clone();
+    let options = ContentSearchOptions {
+        case_sensitive: case_sensitive.unwrap_or(false),
+        whole_word: whole_word.unwrap_or(false),
+        use_regex: use_regex.unwrap_or(false),
+        include_pattern,
+        exclude_pattern,
+        max_results_per_file: 100,
+        max_files: 100,
+    };
+
+    tokio::task::spawn_blocking(move || {
+        crate::ssh::sftp::search_file_contents(&ssh, &root_path, &query, options)
+    })
+    .await
+    .map_err(|e| AppError::Connection(e.to_string()))?
 }

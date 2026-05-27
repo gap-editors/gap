@@ -109,6 +109,19 @@
   background-color: oklch(0.145 0 0) !important;
 }
 
+/* Monaco editor search result line highlight */
+.monaco-editor .highlighted-search-line {
+  background-color: rgba(255, 215, 0, 0.15) !important;
+  border-left: 2px solid rgba(255, 215, 0, 0.5);
+}
+
+.monaco-editor .highlighted-search-line-glyph {
+  background-color: rgba(255, 215, 0, 0.4);
+  border-radius: 2px;
+  margin-left: 2px;
+  width: 4px !important;
+}
+
 /* xterm.js overrides */
 .xterm {
   padding: 4px 8px;

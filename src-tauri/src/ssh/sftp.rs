@@ -274,3 +274,239 @@ pub fn detect_file_type(state: &SSHState, path: &str) -> Result<FileTypeInfo, Ap
         })
     })
 }
+
+// ============ File Content Search ============
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SearchResult {
+    pub path: String,
+    pub line_number: u32,
+    pub line_content: String,
+    pub match_start: u32,
+    pub match_end: u32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FileSearchResult {
+    pub path: String,
+    pub file_name: String,
+    pub matches: Vec<SearchResult>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ContentSearchOptions {
+    pub case_sensitive: bool,
+    pub whole_word: bool,
+    pub use_regex: bool,
+    pub include_pattern: Option<String>,
+    pub exclude_pattern: Option<String>,
+    pub max_results_per_file: u32,
+    pub max_files: u32,
+}
+
+impl Default for ContentSearchOptions {
+    fn default() -> Self {
+        Self {
+            case_sensitive: false,
+            whole_word: false,
+            use_regex: false,
+            include_pattern: None,
+            exclude_pattern: None,
+            max_results_per_file: 100,
+            max_files: 100,
+        }
+    }
+}
+
+/// Escape special regex characters for literal string matching
+fn escape_regex_chars(s: &str) -> String {
+    let mut result = String::with_capacity(s.len() * 2);
+    for c in s.chars() {
+        match c {
+            '\\' | '.' | '^' | '$' | '|' | '?' | '*' | '+' | '(' | ')' | '[' | ']' | '{' | '}' => {
+                result.push('\\');
+                result.push(c);
+            }
+            '\'' => {
+                result.push_str("'\\''");
+            }
+            _ => {
+                result.push(c);
+            }
+        }
+    }
+    result
+}
+
+/// Search for text content within files using grep.
+/// This is efficient as it runs grep on the remote server.
+pub fn search_file_contents(
+    state: &SSHState,
+    root_path: &str,
+    query: &str,
+    options: ContentSearchOptions,
+) -> Result<Vec<FileSearchResult>, AppError> {
+    if query.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    state.with_session(|session, _sftp| {
+        // Build grep command
+        // Use grep with:
+        // -r: recursive
+        // -n: show line numbers
+        // -H: show filename
+        // --binary-files=without-match: skip binary files
+        // -I: skip binary files (alternative)
+        // --color=never: no color codes in output
+        let mut grep_args: Vec<String> = Vec::new();
+
+        // Base flags
+        grep_args.push("-rnH".to_string());
+        grep_args.push("--binary-files=without-match".to_string());
+        grep_args.push("--color=never".to_string());
+
+        // Case sensitivity
+        if !options.case_sensitive {
+            grep_args.push("-i".to_string());
+        }
+
+        // Whole word matching
+        if options.whole_word {
+            grep_args.push("-w".to_string());
+        }
+
+        // Extended regex (always use -E for consistency)
+        if options.use_regex {
+            grep_args.push("-E".to_string());
+        }
+
+        // Include pattern
+        if let Some(ref include) = options.include_pattern {
+            grep_args.push(format!("--include={}", include));
+        }
+
+        // Exclude pattern
+        if let Some(ref exclude) = options.exclude_pattern {
+            grep_args.push(format!("--exclude={}", exclude));
+        }
+
+        // Exclude common binary and cache directories
+        grep_args.push("--exclude-dir=.git".to_string());
+        grep_args.push("--exclude-dir=node_modules".to_string());
+        grep_args.push("--exclude-dir=target".to_string());
+        grep_args.push("--exclude-dir=.svn".to_string());
+        grep_args.push("--exclude-dir=.hg".to_string());
+        grep_args.push("--exclude-dir=__pycache__".to_string());
+        grep_args.push("--exclude-dir=.cache".to_string());
+        grep_args.push("--exclude-dir=dist".to_string());
+        grep_args.push("--exclude-dir=build".to_string());
+        grep_args.push("--exclude-dir=.next".to_string());
+        grep_args.push("--exclude-dir=vendor".to_string());
+
+        // Exclude common binary files
+        grep_args.push("--exclude=*.min.js".to_string());
+        grep_args.push("--exclude=*.min.css".to_string());
+        grep_args.push("--exclude=*.map".to_string());
+        grep_args.push("--exclude=*.lock".to_string());
+        grep_args.push("--exclude=package-lock.json".to_string());
+        grep_args.push("--exclude=yarn.lock".to_string());
+        grep_args.push("--exclude=pnpm-lock.yaml".to_string());
+        grep_args.push("--exclude=Cargo.lock".to_string());
+
+        // Max count per file to limit results
+        grep_args.push(format!("-m {}", options.max_results_per_file));
+
+        // Query (escape single quotes for shell safety)
+        let escaped_query = if options.use_regex {
+            query.replace('\'', "'\\''")
+        } else {
+            // Escape special regex characters for literal search
+            escape_regex_chars(query)
+        };
+        grep_args.push(format!("'{}'", escaped_query));
+
+        // Root path (escape for shell)
+        let escaped_path = root_path.replace('\'', "'\\''");
+        grep_args.push(escaped_path);
+
+        // Build command
+        let cmd = format!("grep {}", grep_args.join(" "));
+
+        // Execute grep
+        let mut channel = session.channel_session()?;
+        channel.exec(&cmd)?;
+
+        let mut output = String::new();
+        channel.read_to_string(&mut output)?;
+        channel.wait_close().ok();
+
+        // Parse grep output
+        // Format: filename:line_number:line_content
+        let mut file_results: std::collections::HashMap<String, FileSearchResult> =
+            std::collections::HashMap::new();
+
+        for line in output.lines() {
+            // Parse grep output: file:line:content
+            let parts: Vec<&str> = line.splitn(3, ':').collect();
+            if parts.len() < 3 {
+                continue;
+            }
+
+            let path = parts[0].to_string();
+            let line_number: u32 = match parts[1].parse() {
+                Ok(n) => n,
+                Err(_) => continue,
+            };
+            let line_content = parts[2].to_string();
+
+            // Find match position in line
+            let query_lower = query.to_lowercase();
+            let content_lower = line_content.to_lowercase();
+            let match_start = if options.case_sensitive {
+                line_content.find(query).unwrap_or(0) as u32
+            } else {
+                content_lower.find(&query_lower).unwrap_or(0) as u32
+            };
+            let match_end = match_start + query.len() as u32;
+
+            let search_result = SearchResult {
+                path: path.clone(),
+                line_number,
+                line_content,
+                match_start,
+                match_end,
+            };
+
+            let file_name = Path::new(&path)
+                .file_name()
+                .map(|n| n.to_string_lossy().to_string())
+                .unwrap_or_default();
+
+            let entry = file_results.entry(path.clone()).or_insert(FileSearchResult {
+                path,
+                file_name,
+                matches: Vec::new(),
+            });
+
+            entry.matches.push(search_result);
+
+            // Limit files
+            if file_results.len() >= options.max_files as usize {
+                break;
+            }
+        }
+
+        // Convert to sorted vector
+        let mut results: Vec<FileSearchResult> = file_results.into_values().collect();
+
+        // Sort by path for consistent ordering
+        results.sort_by(|a, b| a.path.cmp(&b.path));
+
+        Ok(results)
+    })
+}
+

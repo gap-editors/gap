@@ -1,4 +1,4 @@
-import { useRef, useCallback } from 'react';
+import { useRef, useCallback, useEffect } from 'react';
 import Editor, { type OnMount } from '@monaco-editor/react';
 import { useEditorStore } from '@/stores/editor-store';
 import { useSettingsStore } from '@/stores/settings-store';
@@ -10,16 +10,70 @@ interface MonacoEditorWrapperProps {
 
 export function MonacoEditorWrapper({ tab }: MonacoEditorWrapperProps) {
   const editorRef = useRef<Parameters<OnMount>[0] | null>(null);
+  const monacoRef = useRef<Parameters<OnMount>[1] | null>(null);
   const updateTabContent = useEditorStore((s) => s.updateTabContent);
   const settings = useSettingsStore((s) => s.settings.editor);
+  const highlightLine = useEditorStore((s) => s.highlightLine);
+  const clearHighlightLine = useEditorStore((s) => s.clearHighlightLine);
+  const decorationIdsRef = useRef<string[]>([]);
+  const initialLineRef = useRef(tab.cursorLine);
 
-  const handleEditorMount: OnMount = useCallback((editor) => {
+  // Apply line highlight decoration
+  const applyLineHighlight = useCallback((editor: Parameters<OnMount>[0], monaco: Parameters<OnMount>[1], lineNumber: number) => {
+    // Clear previous decorations
+    if (decorationIdsRef.current.length > 0) {
+      editor.deltaDecorations(decorationIdsRef.current, []);
+    }
+
+    // Add new decoration for the highlighted line
+    decorationIdsRef.current = editor.deltaDecorations([], [
+      {
+        range: new monaco.Range(lineNumber, 1, lineNumber, 1),
+        options: {
+          isWholeLine: true,
+          className: 'highlighted-search-line',
+          glyphMarginClassName: 'highlighted-search-line-glyph',
+        },
+      },
+    ]);
+
+    // Clear highlight after 2 seconds
+    setTimeout(() => {
+      clearHighlightLine();
+    }, 2000);
+  }, [clearHighlightLine]);
+
+  // Handle highlight line changes
+  useEffect(() => {
+    const editor = editorRef.current;
+    const monaco = monacoRef.current;
+    if (!editor || !monaco) return;
+
+    if (highlightLine && highlightLine.tabId === tab.id) {
+      const lineNumber = highlightLine.lineNumber;
+      editor.revealLineInCenter(lineNumber);
+      editor.setPosition({ lineNumber, column: 1 });
+      editor.focus();
+      applyLineHighlight(editor, monaco, lineNumber);
+    }
+  }, [highlightLine, tab.id, applyLineHighlight]);
+
+  const handleEditorMount: OnMount = useCallback((editor, monaco) => {
     editorRef.current = editor;
+    monacoRef.current = monaco;
+
+    // Scroll to initial line if specified
+    if (initialLineRef.current > 0) {
+      editor.revealLineInCenter(initialLineRef.current + 1);
+      editor.setPosition({ lineNumber: initialLineRef.current + 1, column: 1 });
+      editor.focus();
+      applyLineHighlight(editor, monaco, initialLineRef.current + 1);
+    }
 
     editor.onDidChangeCursorPosition(() => {
       // Could update cursor position in store if needed
     });
-  }, []);
+  }, [applyLineHighlight]);
 
   const handleChange = useCallback(
     (value: string | undefined) => {
