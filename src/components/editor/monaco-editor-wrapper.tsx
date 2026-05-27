@@ -1,8 +1,13 @@
-import { useRef, useCallback, useEffect } from 'react';
+import { useRef, useCallback, useEffect, useState } from 'react';
 import Editor, { type OnMount } from '@monaco-editor/react';
 import { useEditorStore } from '@/stores/editor-store';
 import { useSettingsStore } from '@/stores/settings-store';
+import { useLayoutStore } from '@/stores/layout-store';
+import { useSearchStore } from '@/stores/search-store';
 import type { EditorTab } from '@/types/editor';
+
+// Panel index for search panel
+const SEARCH_PANEL_INDEX = 1;
 
 interface MonacoEditorWrapperProps {
   tab: EditorTab;
@@ -13,67 +18,98 @@ export function MonacoEditorWrapper({ tab }: MonacoEditorWrapperProps) {
   const monacoRef = useRef<Parameters<OnMount>[1] | null>(null);
   const updateTabContent = useEditorStore((s) => s.updateTabContent);
   const settings = useSettingsStore((s) => s.settings.editor);
-  const highlightLine = useEditorStore((s) => s.highlightLine);
-  const clearHighlightLine = useEditorStore((s) => s.clearHighlightLine);
+  const activePanel = useLayoutStore((s) => s.activePanel);
+  const searchHighlight = useSearchStore((s) => s.searchHighlight);
+  const setSearchHighlight = useSearchStore((s) => s.setSearchHighlight);
   const decorationIdsRef = useRef<string[]>([]);
   const initialLineRef = useRef(tab.cursorLine);
+  const [editorReady, setEditorReady] = useState(false);
 
-  // Apply line highlight decoration
-  const applyLineHighlight = useCallback((editor: Parameters<OnMount>[0], monaco: Parameters<OnMount>[1], lineNumber: number) => {
-    // Clear previous decorations
-    if (decorationIdsRef.current.length > 0) {
-      editor.deltaDecorations(decorationIdsRef.current, []);
-    }
-
-    // Add new decoration for the highlighted line
-    decorationIdsRef.current = editor.deltaDecorations([], [
-      {
-        range: new monaco.Range(lineNumber, 1, lineNumber, 1),
-        options: {
-          isWholeLine: true,
-          className: 'highlighted-search-line',
-          glyphMarginClassName: 'highlighted-search-line-glyph',
-        },
-      },
-    ]);
-
-    // Clear highlight after 2 seconds
-    setTimeout(() => {
-      clearHighlightLine();
-    }, 2000);
-  }, [clearHighlightLine]);
-
-  // Handle highlight line changes
+  // Clear or apply decorations based on active panel and search highlight
   useEffect(() => {
     const editor = editorRef.current;
     const monaco = monacoRef.current;
-    if (!editor || !monaco) return;
+    if (!editor || !monaco || !editorReady) return;
 
-    if (highlightLine && highlightLine.tabId === tab.id) {
-      const lineNumber = highlightLine.lineNumber;
+    // Always clear previous decorations first
+    if (decorationIdsRef.current.length > 0) {
+      editor.deltaDecorations(decorationIdsRef.current, []);
+      decorationIdsRef.current = [];
+    }
+
+    // Only apply highlight when on search panel and we have a highlight to show
+    if (activePanel === SEARCH_PANEL_INDEX && searchHighlight && searchHighlight.tabId === tab.id) {
+      const lineNumber = searchHighlight.lineNumber;
+
+      decorationIdsRef.current = editor.deltaDecorations([], [
+        {
+          range: new monaco.Range(lineNumber, 1, lineNumber, 1),
+          options: {
+            isWholeLine: true,
+            className: 'highlighted-search-line',
+            glyphMarginClassName: 'highlighted-search-line-glyph',
+          },
+        },
+      ]);
+    }
+  }, [activePanel, searchHighlight, tab.id, editorReady]);
+
+  // Handle scrolling and focus when highlight changes
+  useEffect(() => {
+    const editor = editorRef.current;
+    if (!editor || !editorReady) return;
+
+    if (searchHighlight && searchHighlight.tabId === tab.id && activePanel === SEARCH_PANEL_INDEX) {
+      const lineNumber = searchHighlight.lineNumber;
       editor.revealLineInCenter(lineNumber);
       editor.setPosition({ lineNumber, column: 1 });
       editor.focus();
-      applyLineHighlight(editor, monaco, lineNumber);
+
+      // Clear highlight after 3 seconds
+      const timer = setTimeout(() => {
+        setSearchHighlight(null);
+      }, 3000);
+
+      return () => clearTimeout(timer);
     }
-  }, [highlightLine, tab.id, applyLineHighlight]);
+  }, [searchHighlight, tab.id, activePanel, editorReady, setSearchHighlight]);
 
   const handleEditorMount: OnMount = useCallback((editor, monaco) => {
     editorRef.current = editor;
     monacoRef.current = monaco;
+    setEditorReady(true);
 
     // Scroll to initial line if specified
     if (initialLineRef.current > 0) {
-      editor.revealLineInCenter(initialLineRef.current + 1);
-      editor.setPosition({ lineNumber: initialLineRef.current + 1, column: 1 });
+      const lineNumber = initialLineRef.current + 1;
+      editor.revealLineInCenter(lineNumber);
+      editor.setPosition({ lineNumber, column: 1 });
       editor.focus();
-      applyLineHighlight(editor, monaco, initialLineRef.current + 1);
+
+      // Apply initial highlight only if on search panel
+      if (activePanel === SEARCH_PANEL_INDEX) {
+        decorationIdsRef.current = editor.deltaDecorations([], [
+          {
+            range: new monaco.Range(lineNumber, 1, lineNumber, 1),
+            options: {
+              isWholeLine: true,
+              className: 'highlighted-search-line',
+              glyphMarginClassName: 'highlighted-search-line-glyph',
+            },
+          },
+        ]);
+
+        // Clear after 3 seconds
+        setTimeout(() => {
+          setSearchHighlight(null);
+        }, 3000);
+      }
     }
 
     editor.onDidChangeCursorPosition(() => {
       // Could update cursor position in store if needed
     });
-  }, [applyLineHighlight]);
+  }, [activePanel, setSearchHighlight]);
 
   const handleChange = useCallback(
     (value: string | undefined) => {

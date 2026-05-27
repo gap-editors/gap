@@ -3,36 +3,34 @@ import { Input } from '@/components/ui/input';
 import { useFileExplorerStore } from '@/stores/file-explorer-store';
 import { useConnectionStore } from '@/stores/connection-store';
 import { useEditorStore } from '@/stores/editor-store';
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useSearchStore } from '@/stores/search-store';
+import { useEffect, useRef, useCallback } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { cn } from '@/lib/utils';
 import { ScrollArea } from '@/components/ui/scroll-area';
-
-interface SearchResult {
-  path: string;
-  lineNumber: number;
-  lineContent: string;
-  matchStart: number;
-  matchEnd: number;
-}
-
-interface FileSearchResult {
-  path: string;
-  fileName: string;
-  matches: SearchResult[];
-}
+import type { FileSearchResult } from '@/stores/search-store';
 
 export function SearchPanel() {
   const currentPath = useFileExplorerStore((s) => s.currentPath);
   const connectionState = useConnectionStore((s) => s.connectionState);
   const openRemoteFile = useEditorStore((s) => s.openRemoteFile);
 
-  const [query, setQuery] = useState('');
-  const [results, setResults] = useState<FileSearchResult[]>([]);
-  const [isSearching, setIsSearching] = useState(false);
-  const [expandedFiles, setExpandedFiles] = useState<Set<string>>(new Set());
-  const [selectedIndex, setSelectedIndex] = useState(-1);
-  const [totalMatches, setTotalMatches] = useState(0);
+  const {
+    query,
+    results,
+    isSearching,
+    expandedFiles,
+    selectedIndex,
+    totalMatches,
+    setQuery,
+    setResults,
+    setIsSearching,
+    toggleFileExpand,
+    setSelectedIndex,
+    setTotalMatches,
+    setSearchHighlight,
+  } = useSearchStore();
+
   const inputRef = useRef<HTMLInputElement>(null);
   const searchTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const resultsRef = useRef<HTMLDivElement>(null);
@@ -56,14 +54,9 @@ export function SearchPanel() {
         useRegex: false,
       });
 
-      // Auto-expand first few files
       const total = searchResults.reduce((sum, f) => sum + f.matches.length, 0);
       setTotalMatches(total);
       setResults(searchResults);
-
-      // Expand first 3 files by default
-      const filesToExpand = new Set(searchResults.slice(0, 3).map(r => r.path));
-      setExpandedFiles(filesToExpand);
     } catch (error) {
       console.error('Search failed:', error);
       setResults([]);
@@ -71,7 +64,7 @@ export function SearchPanel() {
     } finally {
       setIsSearching(false);
     }
-  }, [currentPath, connectionState?.status]);
+  }, [currentPath, connectionState?.status, setResults, setTotalMatches, setIsSearching]);
 
   // Debounce search input
   useEffect(() => {
@@ -95,35 +88,14 @@ export function SearchPanel() {
         clearTimeout(searchTimeoutRef.current);
       }
     };
-  }, [query, performSearch]);
+  }, [query, performSearch, setResults, setTotalMatches, setIsSearching]);
 
-  // Reset selection when results change
-  useEffect(() => {
-    setSelectedIndex(-1);
-  }, [results]);
-
-  const toggleFileExpand = (path: string) => {
-    setExpandedFiles(prev => {
-      const next = new Set(prev);
-      if (next.has(path)) {
-        next.delete(path);
-      } else {
-        next.add(path);
-      }
-      return next;
-    });
-  };
-
-  const handleMatchClick = (result: SearchResult) => {
-    // Open file and navigate to line
-    openRemoteFile(result.path, '', result.lineNumber);
-  };
-
+  // Keyboard navigation
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (results.length === 0) return;
 
     // Flatten all matches for navigation
-    const allMatches: { filePath: string; match: SearchResult }[] = [];
+    const allMatches: { filePath: string; match: typeof results[0]['matches'][0] }[] = [];
     results.forEach(file => {
       if (expandedFiles.has(file.path)) {
         file.matches.forEach(match => {
@@ -134,10 +106,10 @@ export function SearchPanel() {
 
     if (e.key === 'ArrowDown') {
       e.preventDefault();
-      setSelectedIndex(prev => (prev + 1) % Math.max(allMatches.length, 1));
+      setSelectedIndex((selectedIndex + 1) % Math.max(allMatches.length, 1));
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
-      setSelectedIndex(prev => (prev - 1 + Math.max(allMatches.length, 1)) % Math.max(allMatches.length, 1));
+      setSelectedIndex((selectedIndex - 1 + Math.max(allMatches.length, 1)) % Math.max(allMatches.length, 1));
     } else if (e.key === 'Enter') {
       e.preventDefault();
       if (selectedIndex >= 0 && selectedIndex < allMatches.length) {
@@ -149,6 +121,27 @@ export function SearchPanel() {
       setResults([]);
       inputRef.current?.focus();
     }
+  };
+
+  // Extract file name from path
+  const getFileName = (path: string): string => {
+    const parts = path.split('/');
+    return parts[parts.length - 1] || path;
+  };
+
+  const handleMatchClick = async (match: { path: string; lineNumber: number }) => {
+    // Open the file first
+    await openRemoteFile(match.path, getFileName(match.path), match.lineNumber);
+
+    // Find the tab id and set highlight
+    // Small delay to ensure tab is created/found
+    setTimeout(() => {
+      const tabs = useEditorStore.getState().tabs;
+      const tab = tabs.find(t => t.filePath === match.path);
+      if (tab) {
+        setSearchHighlight({ tabId: tab.id, lineNumber: match.lineNumber });
+      }
+    }, 50);
   };
 
   const clearSearch = () => {
