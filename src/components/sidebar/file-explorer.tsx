@@ -1,4 +1,4 @@
-import { RefreshCw, HardDrive, FolderOpen, Folder, Loader2, FilePlus2, FolderPlus, File } from 'lucide-react';
+import { RefreshCw, HardDrive, FolderOpen, Folder, Loader2, FilePlus2, FolderPlus, File, AlertTriangle } from 'lucide-react';
 import { useFileExplorerStore } from '@/stores/file-explorer-store';
 import { useConnectionStore } from '@/stores/connection-store';
 import { FileTreeItem } from './file-tree-item';
@@ -83,6 +83,7 @@ export function FileExplorer() {
   const [isDraggingExternal, setIsDraggingExternal] = useState(false);
   const [dragOverPath, setDragOverPath] = useState<string | null>(null);
   const treeContainerRef = useRef<HTMLDivElement>(null);
+  const autoExpandTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Auto-focus when creating
   useEffect(() => {
@@ -93,23 +94,41 @@ export function FileExplorer() {
     }
   }, [creatingIn]);
 
+  // Auto-expand folder when hovering during drag for 1s
+  useEffect(() => {
+    if (autoExpandTimerRef.current) {
+      clearTimeout(autoExpandTimerRef.current);
+      autoExpandTimerRef.current = null;
+    }
+
+    if (isDraggingExternal && dragOverPath && !expandedPaths.has(dragOverPath)) {
+      autoExpandTimerRef.current = setTimeout(() => {
+        toggleExpanded(dragOverPath);
+        autoExpandTimerRef.current = null;
+      }, 1000);
+    }
+
+    return () => {
+      if (autoExpandTimerRef.current) {
+        clearTimeout(autoExpandTimerRef.current);
+        autoExpandTimerRef.current = null;
+      }
+    };
+  }, [isDraggingExternal, dragOverPath, expandedPaths]);
+
   // Set up Tauri drag-drop event listener
   useEffect(() => {
     const unlisten = getCurrentWebview().onDragDropEvent((event) => {
       if (event.payload.type === 'enter') {
-        // External files are being dragged into the window
         setIsDraggingExternal(true);
-        // Try to find which directory is under the cursor
         const pos = event.payload.position;
         const target = findDirectoryAtPosition(pos.x, pos.y);
         setDragOverPath(target);
       } else if (event.payload.type === 'over') {
-        // Update the hover target as the mouse moves
         const pos = event.payload.position;
         const target = findDirectoryAtPosition(pos.x, pos.y);
         setDragOverPath(target);
       } else if (event.payload.type === 'drop') {
-        // Files dropped
         setIsDraggingExternal(false);
         setDragOverPath(null);
 
@@ -151,21 +170,95 @@ export function FileExplorer() {
     return null;
   };
 
+  // Conflict dialog state for upload
+  const [conflictDialog, setConflictDialog] = useState<{
+    conflicts: { localPath: string; remotePath: string; isDir: boolean; name: string }[];
+    nonConflicts: { localPath: string; remotePath: string; isDir: boolean; name: string }[];
+    targetPath: string;
+  } | null>(null);
+
+  // Generate a _copy name that doesn't conflict. Tries: a_copy.c, a_copy_2.c, a_copy_3.c, ...
+  const generateCopyName = async (remotePath: string): Promise<string> => {
+    const lastSlash = remotePath.lastIndexOf('/');
+    const dir = remotePath.substring(0, lastSlash);
+    const fileName = remotePath.substring(lastSlash + 1);
+
+    const dotIndex = fileName.lastIndexOf('.');
+    const baseName = dotIndex > 0 ? fileName.substring(0, dotIndex) : fileName;
+    const ext = dotIndex > 0 ? fileName.substring(dotIndex) : '';
+
+    // Try a_copy.ext
+    let candidate = `${dir}/${baseName}_copy${ext}`;
+    if (!(await invoke<boolean>('path_exists', { path: candidate }))) return candidate;
+
+    // Try a_copy_2.ext, a_copy_3.ext, ...
+    for (let i = 2; i <= 100; i++) {
+      candidate = `${dir}/${baseName}_copy_${i}${ext}`;
+      if (!(await invoke<boolean>('path_exists', { path: candidate }))) return candidate;
+    }
+
+    return `${dir}/${baseName}_copy_99${ext}`;
+  };
+
   // Handle files dropped from the local filesystem
   const handleExternalDrop = async (localPaths: string[], targetPath: string) => {
     try {
       const pathInfos = await invoke<LocalPathInfo[]>('check_local_paths', { paths: localPaths });
 
-      for (const info of pathInfos) {
+      const items = pathInfos.map(info => {
         const fileName = info.path.split('/').pop() || info.path.split('\\').pop() || 'unknown';
         const remotePath = `${targetPath}/${fileName}`;
-        await uploadViaSftp(info.path, remotePath, info.is_dir);
+        return { localPath: info.path, remotePath, isDir: info.is_dir, name: fileName };
+      });
+
+      // Check for conflicts
+      const conflicts: typeof items = [];
+      for (const item of items) {
+        const exists = await invoke<boolean>('path_exists', { path: item.remotePath });
+        if (exists) {
+          conflicts.push(item);
+        }
       }
 
+      if (conflicts.length > 0) {
+        const nonConflicts = items.filter(i => !conflicts.some(c => c.name === i.name));
+        // Show conflict dialog
+        setConflictDialog({ conflicts, nonConflicts, targetPath });
+        return;
+      }
+
+      // No conflicts, upload directly
+      for (const item of items) {
+        await uploadViaSftp(item.localPath, item.remotePath, item.isDir);
+      }
       refresh();
     } catch (error) {
       console.error('Upload failed:', error);
     }
+  };
+
+  // Handle conflict dialog resolution
+  const handleConflictResolve = async (action: 'rename' | 'skip') => {
+    if (!conflictDialog) return;
+    const { conflicts, nonConflicts } = conflictDialog;
+    setConflictDialog(null);
+
+    // Upload non-conflicting items first
+    for (const item of nonConflicts) {
+      await uploadViaSftp(item.localPath, item.remotePath, item.isDir);
+    }
+
+    if (action === 'skip') {
+      refresh();
+      return;
+    }
+
+    // Upload conflicting items with _copy names
+    for (const item of conflicts) {
+      const newRemotePath = await generateCopyName(item.remotePath);
+      await uploadViaSftp(item.localPath, newRemotePath, item.isDir);
+    }
+    refresh();
   };
 
   const handleCreateSubmit = async () => {
@@ -629,6 +722,52 @@ export function FileExplorer() {
                 className="px-3 py-1.5 text-xs bg-blue-600 hover:bg-blue-500 text-white rounded transition-colors"
               >
                 Open
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Upload Conflict Dialog */}
+      {conflictDialog && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center">
+          <div className="absolute inset-0 bg-black/60" onClick={() => setConflictDialog(null)} />
+          <div className="relative bg-zinc-900 border border-border rounded-lg shadow-xl w-full max-w-sm mx-4">
+            <div className="p-4">
+              <div className="flex items-start gap-3">
+                <div className="shrink-0 w-10 h-10 rounded-full bg-amber-500/10 flex items-center justify-center">
+                  <AlertTriangle className="w-5 h-5 text-amber-400" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <h3 className="text-sm font-medium">File Already Exists</h3>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    The following {conflictDialog.conflicts.length === 1 ? 'file' : 'files'} already exist{conflictDialog.conflicts.length === 1 ? 's' : ''} in the target directory:
+                  </p>
+                  <div className="mt-2 max-h-32 overflow-y-auto space-y-0.5">
+                    {conflictDialog.conflicts.map((item: { name: string }) => (
+                      <div key={item.name} className="text-xs text-foreground font-mono truncate">
+                        {item.name}
+                      </div>
+                    ))}
+                  </div>
+                  <p className="mt-2 text-xs text-muted-foreground">
+                    Upload with <span className="text-foreground">_copy</span> suffix, or skip?
+                  </p>
+                </div>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 px-4 py-3 border-t border-border bg-muted/30 rounded-b-lg">
+              <button
+                onClick={() => setConflictDialog(null)}
+                className="px-3 py-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors rounded hover:bg-accent"
+              >
+                Skip
+              </button>
+              <button
+                onClick={() => handleConflictResolve('rename')}
+                className="px-3 py-1.5 text-sm bg-blue-600 hover:bg-blue-500 text-white rounded transition-colors"
+              >
+                Upload with _copy
               </button>
             </div>
           </div>

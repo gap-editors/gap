@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import type { FileTransfer, FileTransferStatus } from '@/types/file';
+import { useFileExplorerStore } from './file-explorer-store';
 
 interface TransferProgressEvent {
   transfer_id: string;
@@ -60,6 +61,7 @@ export const useFileTransferStore = create<FileTransferStore>((set) => ({
             t.id === id ? { ...t, status: 'completed' as FileTransferStatus, completedAt: new Date().toISOString() } : t
           ),
         }));
+        useFileExplorerStore.getState().refresh();
       })
       .catch((e) => {
         const msg = String(e);
@@ -183,6 +185,7 @@ export const useFileTransferStore = create<FileTransferStore>((set) => ({
             t.id === id ? { ...t, status: 'completed' as FileTransferStatus, completedAt: new Date().toISOString() } : t
           ),
         }));
+        useFileExplorerStore.getState().refresh();
       })
       .catch((e) => {
         const msg = String(e);

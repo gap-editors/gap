@@ -167,7 +167,7 @@ export function FileTreeItem({ node, level, onFileClick, onCreateFile, onCreateF
         className={cn(
           'flex items-center gap-1 py-0.5 pr-2 cursor-pointer hover:bg-accent/50 text-sm select-none',
           isSelected && 'bg-accent text-accent-foreground',
-          isDragOver && isDir && 'bg-blue-500/20 ring-1 ring-blue-500'
+          isDragOver && isDir && 'bg-blue-500/15 border-l-2 border-blue-500'
         )}
         style={{ paddingLeft: `${level * 12 + 8}px` }}
         onClick={handleClick}
