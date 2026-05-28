@@ -131,6 +131,30 @@ impl SSHState {
             .map_err(|e| AppError::Connection(e.to_string()))?;
         Ok(!guard.is_empty())
     }
+
+    pub fn get_connection_info(&self) -> ConnectionInfo {
+        if let Ok(guard) = self.config.lock() {
+            if let Some(config) = guard.as_ref() {
+                return ConnectionInfo {
+                    host: config.host.clone(),
+                    port: config.ssh_port,
+                    username: config.username.clone(),
+                };
+            }
+        }
+        ConnectionInfo {
+            host: String::new(),
+            port: 22,
+            username: String::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct ConnectionInfo {
+    pub host: String,
+    pub port: u16,
+    pub username: String,
 }
 
 fn emit_status(app: &AppHandle, event: ConnectionEvent) {

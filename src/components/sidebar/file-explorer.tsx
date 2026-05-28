@@ -3,6 +3,7 @@ import { useFileExplorerStore } from '@/stores/file-explorer-store';
 import { useConnectionStore } from '@/stores/connection-store';
 import { FileTreeItem } from './file-tree-item';
 import { useEditorStore } from '@/stores/editor-store';
+import { useFileTransferStore } from '@/stores/file-transfer-store';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import type { FileNode } from '@/types/file';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
@@ -60,6 +61,7 @@ export function FileExplorer() {
     useFileExplorerStore();
   const connectionState = useConnectionStore((s) => s.connectionState);
   const openRemoteFile = useEditorStore((s) => s.openRemoteFile);
+  const uploadViaSftp = useFileTransferStore((s) => s.uploadViaSftp);
   const [showOpenDialog, setShowOpenDialog] = useState(false);
   const [openPath, setOpenPath] = useState('');
   const [suggestions, setSuggestions] = useState<FileEntry[]>([]);
@@ -71,6 +73,10 @@ export function FileExplorer() {
   const [creatingIn, setCreatingIn] = useState<{ parentPath: string; type: 'file' | 'folder' } | null>(null);
   const createInputRef = useRef<HTMLInputElement>(null);
   const [contextMenuPos, setContextMenuPos] = useState<{ x: number; y: number } | null>(null);
+
+  // Drag and drop state
+  const [dragOverPath, setDragOverPath] = useState<string | null>(null);
+  const [isDraggingExternal, setIsDraggingExternal] = useState(false);
 
   // Auto-focus when creating
   useEffect(() => {
@@ -310,6 +316,7 @@ export function FileExplorer() {
             onFileClick={handleFileClick}
             onCreateFile={(parentPath) => handleCreateInDirectory(parentPath, 'file')}
             onCreateFolder={(parentPath) => handleCreateInDirectory(parentPath, 'folder')}
+            onDragOverChange={(path) => setDragOverPath(path)}
           />
         );
         if (node.isDir && expandedPaths.has(node.path)) {
@@ -422,7 +429,10 @@ export function FileExplorer() {
 
       <ScrollArea className="flex-1 h-0">
         <div
-          className="py-0.5 min-h-full"
+          className={cn(
+            "py-0.5 min-h-full relative",
+            isDraggingExternal && "ring-2 ring-blue-500 ring-inset bg-blue-500/5"
+          )}
           onClick={(e) => {
             // Only handle clicks on the container itself (blank area)
             if ((e.target as HTMLElement).closest('[data-tree-item]')) return;
@@ -434,6 +444,59 @@ export function FileExplorer() {
             if ((e.target as HTMLElement).closest('[data-tree-item]')) return;
             e.preventDefault();
             setContextMenuPos({ x: e.clientX, y: e.clientY });
+          }}
+          onDragEnter={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            if (e.dataTransfer.types.includes('Files') || e.dataTransfer.types.includes('text/plain')) {
+              setIsDraggingExternal(true);
+              setDragOverPath(currentPath);
+            }
+          }}
+          onDragOver={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+          }}
+          onDragLeave={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            // Only clear if leaving the container entirely
+            const rect = e.currentTarget.getBoundingClientRect();
+            const x = e.clientX;
+            const y = e.clientY;
+            if (x < rect.left || x > rect.right || y < rect.top || y > rect.bottom) {
+              setIsDraggingExternal(false);
+              setDragOverPath(null);
+            }
+          }}
+          onDrop={async (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            setIsDraggingExternal(false);
+
+            // Determine drop target
+            const targetPath = dragOverPath || currentPath;
+            if (!targetPath) return;
+
+            // Handle file drop from external
+            if (e.dataTransfer.types.includes('Files')) {
+              const files = Array.from(e.dataTransfer.files);
+              for (const file of files) {
+                // @ts-ignore - path is available in Tauri
+                if (file.path) {
+                  // @ts-ignore
+                  const localPath = file.path;
+                  // @ts-ignore
+                  const remotePath = `${targetPath}/${file.name}`;
+                  // @ts-ignore
+                  const isDir = file.type === '' && file.size === 0;
+                  await uploadViaSftp(localPath, remotePath, isDir);
+                }
+              }
+              refresh();
+            }
+
+            setDragOverPath(null);
           }}
         >
           {isLoading && rootNodes.length === 0 ? (

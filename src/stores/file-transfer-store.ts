@@ -9,11 +9,20 @@ interface TransferProgressEvent {
   total_bytes: number;
 }
 
+interface ScpProgressEvent {
+  transfer_id: string;
+  current_file: string;
+  files_completed: number;
+  total_files: number;
+}
+
 interface FileTransferStore {
   transfers: FileTransfer[];
 
   uploadFile: (localPath: string, remotePath: string) => Promise<void>;
   downloadFile: (remotePath: string, localPath: string) => Promise<void>;
+  downloadViaScp: (remotePath: string, localPath: string, isDirectory: boolean) => Promise<void>;
+  uploadViaSftp: (localPath: string, remotePath: string, isDirectory: boolean) => Promise<void>;
   cancelTransfer: (id: string) => void;
   removeTransfer: (id: string) => void;
   clearCompleted: () => void;
@@ -100,6 +109,84 @@ export const useFileTransferStore = create<FileTransferStore>((set) => ({
     }
   },
 
+  downloadViaScp: async (remotePath: string, localPath: string, isDirectory: boolean) => {
+    const id = crypto.randomUUID();
+    const transfer: FileTransfer = {
+      id,
+      localPath,
+      remotePath,
+      direction: 'download',
+      status: 'pending',
+      totalBytes: 0,
+      transferredBytes: 0,
+      startedAt: new Date().toISOString(),
+    };
+    set((state) => ({ transfers: [...state.transfers, transfer] }));
+
+    try {
+      set((state) => ({
+        transfers: state.transfers.map((t) =>
+          t.id === id ? { ...t, status: 'inProgress' as FileTransferStatus } : t
+        ),
+      }));
+      await invoke('download_via_scp', { remotePath, localPath, isDirectory });
+      set((state) => ({
+        transfers: state.transfers.map((t) =>
+          t.id === id ? { ...t, status: 'completed' as FileTransferStatus, completedAt: new Date().toISOString() } : t
+        ),
+      }));
+    } catch (e) {
+      const msg = String(e);
+      const isCancelled = msg.includes('cancelled') || msg.includes('取消');
+      set((state) => ({
+        transfers: state.transfers.map((t) =>
+          t.id === id
+            ? { ...t, status: isCancelled ? ('cancelled' as FileTransferStatus) : ('failed' as FileTransferStatus), error: msg }
+            : t
+        ),
+      }));
+    }
+  },
+
+  uploadViaSftp: async (localPath: string, remotePath: string, isDirectory: boolean) => {
+    const id = crypto.randomUUID();
+    const transfer: FileTransfer = {
+      id,
+      localPath,
+      remotePath,
+      direction: 'upload',
+      status: 'pending',
+      totalBytes: 0,
+      transferredBytes: 0,
+      startedAt: new Date().toISOString(),
+    };
+    set((state) => ({ transfers: [...state.transfers, transfer] }));
+
+    try {
+      set((state) => ({
+        transfers: state.transfers.map((t) =>
+          t.id === id ? { ...t, status: 'inProgress' as FileTransferStatus } : t
+        ),
+      }));
+      await invoke('upload_via_sftp', { localPath, remotePath, isDirectory });
+      set((state) => ({
+        transfers: state.transfers.map((t) =>
+          t.id === id ? { ...t, status: 'completed' as FileTransferStatus, completedAt: new Date().toISOString() } : t
+        ),
+      }));
+    } catch (e) {
+      const msg = String(e);
+      const isCancelled = msg.includes('cancelled') || msg.includes('取消');
+      set((state) => ({
+        transfers: state.transfers.map((t) =>
+          t.id === id
+            ? { ...t, status: isCancelled ? ('cancelled' as FileTransferStatus) : ('failed' as FileTransferStatus), error: msg }
+            : t
+        ),
+      }));
+    }
+  },
+
   cancelTransfer: (id: string) => {
     invoke('cancel_transfer', { transferId: id }).catch(() => {});
     set((state) => ({
@@ -134,6 +221,22 @@ export async function initTransferListener() {
       transfers: state.transfers.map((t) =>
         t.id === transfer_id
           ? { ...t, transferredBytes: transferred_bytes, totalBytes: total_bytes }
+          : t
+      ),
+    }));
+  });
+
+  await listen<ScpProgressEvent>('scp-progress', (event) => {
+    const { transfer_id, current_file, files_completed, total_files } = event.payload;
+    useFileTransferStore.setState((state) => ({
+      transfers: state.transfers.map((t) =>
+        t.id === transfer_id
+          ? {
+              ...t,
+              transferredBytes: files_completed,
+              totalBytes: total_files,
+              // Store current file name in a way we can display
+            }
           : t
       ),
     }));

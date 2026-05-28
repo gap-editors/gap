@@ -165,6 +165,8 @@ pub fn run() {
             commands::transfer::upload_file,
             commands::transfer::download_file,
             commands::transfer::cancel_transfer,
+            commands::transfer::download_via_scp,
+            commands::transfer::upload_via_sftp,
             // Terminal commands
             commands::terminal::start_shell,
             commands::terminal::resize_pty,
