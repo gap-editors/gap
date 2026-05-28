@@ -127,14 +127,20 @@ export function FileTreeItem({ node, level, onFileClick, onCreateFile, onCreateF
         }
       } else {
         // For files, ask user to select save location
+        // Extract extension for filter, but don't force it
+        const ext = node.name.includes('.') ? node.name.split('.').pop() : '';
         const selectedPath = await save({
           defaultPath: node.name,
-          filters: [
+          filters: ext ? [
+            {
+              name: `${ext.toUpperCase()} Files`,
+              extensions: [ext],
+            },
             {
               name: 'All Files',
               extensions: ['*'],
             },
-          ],
+          ] : undefined,
           title: `Save '${node.name}'`,
         });
 

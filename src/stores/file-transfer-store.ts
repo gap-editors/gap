@@ -14,6 +14,8 @@ interface ScpProgressEvent {
   current_file: string;
   files_completed: number;
   total_files: number;
+  bytes_transferred: number;
+  total_bytes: number;
 }
 
 interface FileTransferStore {
@@ -45,29 +47,31 @@ export const useFileTransferStore = create<FileTransferStore>((set) => ({
     };
     set((state) => ({ transfers: [...state.transfers, transfer] }));
 
-    try {
-      set((state) => ({
-        transfers: state.transfers.map((t) =>
-          t.id === id ? { ...t, status: 'inProgress' as FileTransferStatus } : t
-        ),
-      }));
-      await invoke('upload_file', { localPath, remotePath, transferId: id });
-      set((state) => ({
-        transfers: state.transfers.map((t) =>
-          t.id === id ? { ...t, status: 'completed' as FileTransferStatus, completedAt: new Date().toISOString() } : t
-        ),
-      }));
-    } catch (e) {
-      const msg = String(e);
-      const isCancelled = msg.includes('cancelled') || msg.includes('取消');
-      set((state) => ({
-        transfers: state.transfers.map((t) =>
-          t.id === id
-            ? { ...t, status: isCancelled ? ('cancelled' as FileTransferStatus) : ('failed' as FileTransferStatus), error: msg }
-            : t
-        ),
-      }));
-    }
+    set((state) => ({
+      transfers: state.transfers.map((t) =>
+        t.id === id ? { ...t, status: 'inProgress' as FileTransferStatus } : t
+      ),
+    }));
+
+    invoke('upload_file', { localPath, remotePath, transferId: id })
+      .then(() => {
+        set((state) => ({
+          transfers: state.transfers.map((t) =>
+            t.id === id ? { ...t, status: 'completed' as FileTransferStatus, completedAt: new Date().toISOString() } : t
+          ),
+        }));
+      })
+      .catch((e) => {
+        const msg = String(e);
+        const isCancelled = msg.includes('cancelled') || msg.includes('取消');
+        set((state) => ({
+          transfers: state.transfers.map((t) =>
+            t.id === id
+              ? { ...t, status: isCancelled ? ('cancelled' as FileTransferStatus) : ('failed' as FileTransferStatus), error: msg }
+              : t
+          ),
+        }));
+      });
   },
 
   downloadFile: async (remotePath: string, localPath: string) => {
@@ -84,29 +88,31 @@ export const useFileTransferStore = create<FileTransferStore>((set) => ({
     };
     set((state) => ({ transfers: [...state.transfers, transfer] }));
 
-    try {
-      set((state) => ({
-        transfers: state.transfers.map((t) =>
-          t.id === id ? { ...t, status: 'inProgress' as FileTransferStatus } : t
-        ),
-      }));
-      await invoke('download_file', { remotePath, localPath, transferId: id });
-      set((state) => ({
-        transfers: state.transfers.map((t) =>
-          t.id === id ? { ...t, status: 'completed' as FileTransferStatus, completedAt: new Date().toISOString() } : t
-        ),
-      }));
-    } catch (e) {
-      const msg = String(e);
-      const isCancelled = msg.includes('cancelled') || msg.includes('取消');
-      set((state) => ({
-        transfers: state.transfers.map((t) =>
-          t.id === id
-            ? { ...t, status: isCancelled ? ('cancelled' as FileTransferStatus) : ('failed' as FileTransferStatus), error: msg }
-            : t
-        ),
-      }));
-    }
+    set((state) => ({
+      transfers: state.transfers.map((t) =>
+        t.id === id ? { ...t, status: 'inProgress' as FileTransferStatus } : t
+      ),
+    }));
+
+    invoke('download_file', { remotePath, localPath, transferId: id })
+      .then(() => {
+        set((state) => ({
+          transfers: state.transfers.map((t) =>
+            t.id === id ? { ...t, status: 'completed' as FileTransferStatus, completedAt: new Date().toISOString() } : t
+          ),
+        }));
+      })
+      .catch((e) => {
+        const msg = String(e);
+        const isCancelled = msg.includes('cancelled') || msg.includes('取消');
+        set((state) => ({
+          transfers: state.transfers.map((t) =>
+            t.id === id
+              ? { ...t, status: isCancelled ? ('cancelled' as FileTransferStatus) : ('failed' as FileTransferStatus), error: msg }
+              : t
+          ),
+        }));
+      });
   },
 
   downloadViaScp: async (remotePath: string, localPath: string, isDirectory: boolean) => {
@@ -123,29 +129,31 @@ export const useFileTransferStore = create<FileTransferStore>((set) => ({
     };
     set((state) => ({ transfers: [...state.transfers, transfer] }));
 
-    try {
-      set((state) => ({
-        transfers: state.transfers.map((t) =>
-          t.id === id ? { ...t, status: 'inProgress' as FileTransferStatus } : t
-        ),
-      }));
-      await invoke('download_via_scp', { remotePath, localPath, isDirectory });
-      set((state) => ({
-        transfers: state.transfers.map((t) =>
-          t.id === id ? { ...t, status: 'completed' as FileTransferStatus, completedAt: new Date().toISOString() } : t
-        ),
-      }));
-    } catch (e) {
-      const msg = String(e);
-      const isCancelled = msg.includes('cancelled') || msg.includes('取消');
-      set((state) => ({
-        transfers: state.transfers.map((t) =>
-          t.id === id
-            ? { ...t, status: isCancelled ? ('cancelled' as FileTransferStatus) : ('failed' as FileTransferStatus), error: msg }
-            : t
-        ),
-      }));
-    }
+    set((state) => ({
+      transfers: state.transfers.map((t) =>
+        t.id === id ? { ...t, status: 'inProgress' as FileTransferStatus } : t
+      ),
+    }));
+
+    invoke('download_via_scp', { remotePath, localPath, isDirectory, transferId: id })
+      .then(() => {
+        set((state) => ({
+          transfers: state.transfers.map((t) =>
+            t.id === id ? { ...t, status: 'completed' as FileTransferStatus, completedAt: new Date().toISOString() } : t
+          ),
+        }));
+      })
+      .catch((e) => {
+        const msg = String(e);
+        const isCancelled = msg.includes('cancelled') || msg.includes('取消');
+        set((state) => ({
+          transfers: state.transfers.map((t) =>
+            t.id === id
+              ? { ...t, status: isCancelled ? ('cancelled' as FileTransferStatus) : ('failed' as FileTransferStatus), error: msg }
+              : t
+          ),
+        }));
+      });
   },
 
   uploadViaSftp: async (localPath: string, remotePath: string, isDirectory: boolean) => {
@@ -162,29 +170,31 @@ export const useFileTransferStore = create<FileTransferStore>((set) => ({
     };
     set((state) => ({ transfers: [...state.transfers, transfer] }));
 
-    try {
-      set((state) => ({
-        transfers: state.transfers.map((t) =>
-          t.id === id ? { ...t, status: 'inProgress' as FileTransferStatus } : t
-        ),
-      }));
-      await invoke('upload_via_sftp', { localPath, remotePath, isDirectory });
-      set((state) => ({
-        transfers: state.transfers.map((t) =>
-          t.id === id ? { ...t, status: 'completed' as FileTransferStatus, completedAt: new Date().toISOString() } : t
-        ),
-      }));
-    } catch (e) {
-      const msg = String(e);
-      const isCancelled = msg.includes('cancelled') || msg.includes('取消');
-      set((state) => ({
-        transfers: state.transfers.map((t) =>
-          t.id === id
-            ? { ...t, status: isCancelled ? ('cancelled' as FileTransferStatus) : ('failed' as FileTransferStatus), error: msg }
-            : t
-        ),
-      }));
-    }
+    set((state) => ({
+      transfers: state.transfers.map((t) =>
+        t.id === id ? { ...t, status: 'inProgress' as FileTransferStatus } : t
+      ),
+    }));
+
+    invoke('upload_via_sftp', { localPath, remotePath, isDirectory, transferId: id })
+      .then(() => {
+        set((state) => ({
+          transfers: state.transfers.map((t) =>
+            t.id === id ? { ...t, status: 'completed' as FileTransferStatus, completedAt: new Date().toISOString() } : t
+          ),
+        }));
+      })
+      .catch((e) => {
+        const msg = String(e);
+        const isCancelled = msg.includes('cancelled') || msg.includes('取消');
+        set((state) => ({
+          transfers: state.transfers.map((t) =>
+            t.id === id
+              ? { ...t, status: isCancelled ? ('cancelled' as FileTransferStatus) : ('failed' as FileTransferStatus), error: msg }
+              : t
+          ),
+        }));
+      });
   },
 
   cancelTransfer: (id: string) => {
@@ -227,15 +237,14 @@ export async function initTransferListener() {
   });
 
   await listen<ScpProgressEvent>('scp-progress', (event) => {
-    const { transfer_id, current_file, files_completed, total_files } = event.payload;
+    const { transfer_id, bytes_transferred, total_bytes } = event.payload;
     useFileTransferStore.setState((state) => ({
       transfers: state.transfers.map((t) =>
         t.id === transfer_id
           ? {
               ...t,
-              transferredBytes: files_completed,
-              totalBytes: total_files,
-              // Store current file name in a way we can display
+              transferredBytes: bytes_transferred,
+              totalBytes: total_bytes,
             }
           : t
       ),

@@ -5,7 +5,6 @@ use std::sync::Arc;
 
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, State};
-use uuid::Uuid;
 
 use crate::error::AppError;
 use crate::ssh::client::SSHState;
@@ -26,6 +25,8 @@ pub struct ScpProgress {
     pub current_file: String,
     pub files_completed: u32,
     pub total_files: u32,
+    pub bytes_transferred: u64,
+    pub total_bytes: u64,
 }
 
 #[tauri::command]
@@ -34,9 +35,9 @@ pub async fn upload_file(
     state: State<'_, AppState>,
     local_path: String,
     remote_path: String,
+    transfer_id: String,
 ) -> Result<String, AppError> {
     let ssh = state.ssh.clone();
-    let transfer_id = Uuid::new_v4().to_string();
 
     // Get local file size first
     let local = Path::new(&local_path).to_path_buf();
@@ -47,7 +48,6 @@ pub async fn upload_file(
     let tid = transfer_id.clone();
     ssh.add_transfer(tid.clone())?;
 
-    // Clone values that will be moved into spawn_blocking
     let ssh_inner = ssh.clone();
     let tid_inner = transfer_id.clone();
     let remote_path_inner = remote_path.clone();
@@ -115,9 +115,9 @@ pub async fn download_file(
     state: State<'_, AppState>,
     remote_path: String,
     local_path: String,
+    transfer_id: String,
 ) -> Result<String, AppError> {
     let ssh = state.ssh.clone();
-    let transfer_id = Uuid::new_v4().to_string();
 
     let tid = transfer_id.clone();
     ssh.add_transfer(tid.clone())?;
@@ -135,7 +135,6 @@ pub async fn download_file(
     .await
     .map_err(|e| AppError::Connection(e.to_string()))??;
 
-    // Clone values that will be moved into spawn_blocking
     let ssh_inner = ssh.clone();
     let tid_inner = transfer_id.clone();
     let remote_path_inner = remote_path.clone();
@@ -167,7 +166,6 @@ fn do_download(
         let mut reader = std::io::BufReader::new(remote_file);
 
         let local = Path::new(local_path);
-        // Ensure parent directory exists
         if let Some(parent) = local.parent() {
             std::fs::create_dir_all(parent)?;
         }
@@ -187,7 +185,6 @@ fn do_download(
             local_file.write_all(&buf[..n])?;
             transferred += n as u64;
 
-            // Emit progress every 64KB or at completion
             if transferred % (64 * 1024) < CHUNK_SIZE as u64 || transferred >= total {
                 let _ = app.emit(
                     "transfer-progress",
@@ -220,7 +217,6 @@ pub async fn cancel_transfer(
 
 // ============ SCP-based folder transfer ============
 
-/// Download a file or folder from remote to local using scp
 #[tauri::command]
 pub async fn download_via_scp(
     app: AppHandle,
@@ -228,11 +224,11 @@ pub async fn download_via_scp(
     remote_path: String,
     local_path: String,
     is_directory: bool,
+    transfer_id: String,
 ) -> Result<String, AppError> {
     let ssh = state.ssh.clone();
-    let transfer_id = Uuid::new_v4().to_string();
-    let tid = transfer_id.clone();
 
+    let tid = transfer_id.clone();
     ssh.add_transfer(tid.clone())?;
 
     let tid_inner = transfer_id.clone();
@@ -242,7 +238,6 @@ pub async fn download_via_scp(
 
     tokio::task::spawn_blocking(move || {
         let result = do_scp_download(&ssh, &app_inner, &remote_path, &local_path, is_directory, &tid_inner);
-        // Clean up transfer
         let _ = ssh_for_cleanup.remove_transfer(&tid_for_cleanup);
         result
     })
@@ -260,7 +255,6 @@ fn do_scp_download(
     is_directory: bool,
     transfer_id: &str,
 ) -> Result<(), AppError> {
-    // Ensure local parent directory exists
     let local = Path::new(local_path);
     if let Some(parent) = local.parent() {
         std::fs::create_dir_all(parent)?;
@@ -274,6 +268,8 @@ fn do_scp_download(
             current_file: remote_path.to_string(),
             files_completed: 0,
             total_files: 1,
+            bytes_transferred: 0,
+            total_bytes: 0,
         },
     );
 
@@ -295,9 +291,11 @@ fn download_single_file_sftp(
 ) -> Result<(), AppError> {
     let sftp = session.sftp()?;
     let remote = Path::new(remote_path);
+    let file_size = sftp.stat(remote)?.size.unwrap_or(0);
     let mut remote_file = sftp.open(remote)?;
     let mut local_file = File::create(local_path)?;
 
+    let mut transferred: u64 = 0;
     let mut buf = vec![0u8; CHUNK_SIZE];
     loop {
         let n = remote_file.read(&mut buf)?;
@@ -305,10 +303,27 @@ fn download_single_file_sftp(
             break;
         }
         local_file.write_all(&buf[..n])?;
+        transferred += n as u64;
+
+        // Emit progress every 64KB
+        if transferred % (64 * 1024) < CHUNK_SIZE as u64 {
+            let _ = app.emit(
+                "scp-progress",
+                ScpProgress {
+                    transfer_id: transfer_id.to_string(),
+                    current_file: remote_path.to_string(),
+                    files_completed: 0,
+                    total_files: 1,
+                    bytes_transferred: transferred,
+                    total_bytes: file_size,
+                },
+            );
+        }
     }
 
     local_file.flush()?;
 
+    // Final progress with full byte count
     let _ = app.emit(
         "scp-progress",
         ScpProgress {
@@ -316,6 +331,8 @@ fn download_single_file_sftp(
             current_file: remote_path.to_string(),
             files_completed: 1,
             total_files: 1,
+            bytes_transferred: transferred,
+            total_bytes: file_size,
         },
     );
 
@@ -330,13 +347,11 @@ fn download_directory_recursive(
     transfer_id: &str,
 ) -> Result<(), AppError> {
     let sftp = session.sftp()?;
-    let mut files_completed: u32 = 0;
-    let mut total_files: u32 = 0;
 
-    // First, count total files
-    fn count_files(sftp: &ssh2::Sftp, path: &str) -> Result<u32, AppError> {
+    fn count_files(sftp: &ssh2::Sftp, path: &str) -> Result<(u32, u64), AppError> {
         let entries = sftp.readdir(Path::new(path))?;
         let mut count = 0u32;
+        let mut total_size = 0u64;
         for (entry_path, stat) in entries {
             let name = entry_path
                 .file_name()
@@ -346,29 +361,34 @@ fn download_directory_recursive(
                 continue;
             }
             if stat.is_dir() {
-                count += count_files(sftp, &entry_path.to_string_lossy())?;
+                let (c, s) = count_files(sftp, &entry_path.to_string_lossy())?;
+                count += c;
+                total_size += s;
             } else {
                 count += 1;
+                total_size += stat.size.unwrap_or(0);
             }
         }
-        Ok(count)
+        Ok((count, total_size))
     }
 
-    total_files = count_files(&sftp, remote_path).unwrap_or(1);
+    let (total_files, total_bytes) = count_files(&sftp, remote_path).unwrap_or((1, 0));
 
-    // Create local directory
     std::fs::create_dir_all(local_path)?;
 
-    // Recursive download function
+    let mut files_completed: u32 = 0;
+    let mut bytes_transferred: u64 = 0;
+
     fn download_dir(
         sftp: &ssh2::Sftp,
-        session: &ssh2::Session,
         remote_dir: &str,
         local_dir: &str,
         app: &AppHandle,
         transfer_id: &str,
         files_completed: &mut u32,
         total_files: u32,
+        bytes_transferred: &mut u64,
+        total_bytes: u64,
     ) -> Result<(), AppError> {
         let entries = sftp.readdir(Path::new(remote_dir))?;
         std::fs::create_dir_all(local_dir)?;
@@ -388,16 +408,16 @@ fn download_directory_recursive(
             if stat.is_dir() {
                 download_dir(
                     sftp,
-                    session,
                     &remote_entry,
                     &local_entry,
                     app,
                     transfer_id,
                     files_completed,
                     total_files,
+                    bytes_transferred,
+                    total_bytes,
                 )?;
             } else {
-                // Download file
                 let _ = app.emit(
                     "scp-progress",
                     ScpProgress {
@@ -405,6 +425,8 @@ fn download_directory_recursive(
                         current_file: remote_entry.clone(),
                         files_completed: *files_completed,
                         total_files,
+                        bytes_transferred: *bytes_transferred,
+                        total_bytes,
                     },
                 );
 
@@ -412,16 +434,19 @@ fn download_directory_recursive(
                 let mut local_file = File::create(&local_entry)?;
 
                 let mut buf = vec![0u8; CHUNK_SIZE];
+                let mut file_bytes: u64 = 0;
                 loop {
                     let n = remote_file.read(&mut buf)?;
                     if n == 0 {
                         break;
                     }
                     local_file.write_all(&buf[..n])?;
+                    file_bytes += n as u64;
                 }
                 local_file.flush()?;
 
                 *files_completed += 1;
+                *bytes_transferred += file_bytes;
 
                 let _ = app.emit(
                     "scp-progress",
@@ -430,6 +455,8 @@ fn download_directory_recursive(
                         current_file: remote_entry,
                         files_completed: *files_completed,
                         total_files,
+                        bytes_transferred: *bytes_transferred,
+                        total_bytes,
                     },
                 );
             }
@@ -440,19 +467,19 @@ fn download_directory_recursive(
 
     download_dir(
         &sftp,
-        session,
         remote_path,
         local_path,
         app,
         transfer_id,
         &mut files_completed,
         total_files,
+        &mut bytes_transferred,
+        total_bytes,
     )?;
 
     Ok(())
 }
 
-/// Upload a file or folder from local to remote using sftp
 #[tauri::command]
 pub async fn upload_via_sftp(
     app: AppHandle,
@@ -460,11 +487,11 @@ pub async fn upload_via_sftp(
     local_path: String,
     remote_path: String,
     is_directory: bool,
+    transfer_id: String,
 ) -> Result<String, AppError> {
     let ssh = state.ssh.clone();
-    let transfer_id = Uuid::new_v4().to_string();
-    let tid = transfer_id.clone();
 
+    let tid = transfer_id.clone();
     ssh.add_transfer(tid.clone())?;
 
     let tid_inner = transfer_id.clone();
@@ -474,7 +501,6 @@ pub async fn upload_via_sftp(
 
     tokio::task::spawn_blocking(move || {
         let result = do_sftp_upload(&ssh, &app_inner, &local_path, &remote_path, is_directory, &tid_inner);
-        // Clean up transfer
         let _ = ssh_for_cleanup.remove_transfer(&tid_for_cleanup);
         result
     })
@@ -495,7 +521,6 @@ fn do_sftp_upload(
     ssh.with_session(|session, _sftp| {
         let sftp = session.sftp()?;
 
-        // Emit progress at start
         let _ = app.emit(
             "scp-progress",
             ScpProgress {
@@ -503,6 +528,8 @@ fn do_sftp_upload(
                 current_file: local_path.to_string(),
                 files_completed: 0,
                 total_files: 1,
+                bytes_transferred: 0,
+                total_bytes: 0,
             },
         );
 
@@ -521,10 +548,12 @@ fn upload_single_file(
     app: &AppHandle,
     transfer_id: &str,
 ) -> Result<(), AppError> {
+    let file_size = std::fs::metadata(local_path).map(|m| m.len()).unwrap_or(0);
     let mut local_file = File::open(local_path)?;
     let remote_file = sftp.create(Path::new(remote_path))?;
     let mut writer = std::io::BufWriter::new(remote_file);
 
+    let mut transferred: u64 = 0;
     let mut buf = vec![0u8; CHUNK_SIZE];
     loop {
         let n = local_file.read(&mut buf)?;
@@ -532,10 +561,27 @@ fn upload_single_file(
             break;
         }
         writer.write_all(&buf[..n])?;
+        transferred += n as u64;
+
+        // Emit progress every 64KB
+        if transferred % (64 * 1024) < CHUNK_SIZE as u64 {
+            let _ = app.emit(
+                "scp-progress",
+                ScpProgress {
+                    transfer_id: transfer_id.to_string(),
+                    current_file: local_path.to_string(),
+                    files_completed: 0,
+                    total_files: 1,
+                    bytes_transferred: transferred,
+                    total_bytes: file_size,
+                },
+            );
+        }
     }
 
     writer.flush()?;
 
+    // Final progress with full byte count
     let _ = app.emit(
         "scp-progress",
         ScpProgress {
@@ -543,6 +589,8 @@ fn upload_single_file(
             current_file: local_path.to_string(),
             files_completed: 1,
             total_files: 1,
+            bytes_transferred: transferred,
+            total_bytes: file_size,
         },
     );
 
@@ -556,29 +604,30 @@ fn upload_directory_recursive(
     app: &AppHandle,
     transfer_id: &str,
 ) -> Result<(), AppError> {
-    let mut files_completed: u32 = 0;
-    let mut total_files: u32 = 0;
-
-    // Count total files
-    fn count_local_files(path: &Path) -> u32 {
+    fn count_local_files(path: &Path) -> (u32, u64) {
         if path.is_file() {
-            return 1;
+            let size = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
+            return (1, size);
         }
         let mut count = 0u32;
+        let mut total_size = 0u64;
         if let Ok(entries) = std::fs::read_dir(path) {
             for entry in entries.flatten() {
-                count += count_local_files(&entry.path());
+                let (c, s) = count_local_files(&entry.path());
+                count += c;
+                total_size += s;
             }
         }
-        count
+        (count, total_size)
     }
 
-    total_files = count_local_files(Path::new(local_path));
+    let (total_files, total_bytes) = count_local_files(Path::new(local_path));
 
-    // Create remote directory
     sftp.mkdir(Path::new(remote_path), 0o755).ok();
 
-    // Recursive upload function
+    let mut files_completed: u32 = 0;
+    let mut bytes_transferred: u64 = 0;
+
     fn upload_dir(
         sftp: &ssh2::Sftp,
         local_dir: &Path,
@@ -587,6 +636,8 @@ fn upload_directory_recursive(
         transfer_id: &str,
         files_completed: &mut u32,
         total_files: u32,
+        bytes_transferred: &mut u64,
+        total_bytes: u64,
     ) -> Result<(), AppError> {
         let entries = std::fs::read_dir(local_dir)?;
 
@@ -597,7 +648,6 @@ fn upload_directory_recursive(
             let remote_entry = format!("{}/{}", remote_dir, name);
 
             if local_entry.is_dir() {
-                // Create remote directory
                 sftp.mkdir(Path::new(&remote_entry), 0o755).ok();
                 upload_dir(
                     sftp,
@@ -607,6 +657,8 @@ fn upload_directory_recursive(
                     transfer_id,
                     files_completed,
                     total_files,
+                    bytes_transferred,
+                    total_bytes,
                 )?;
             } else {
                 let _ = app.emit(
@@ -616,25 +668,29 @@ fn upload_directory_recursive(
                         current_file: local_entry.to_string_lossy().to_string(),
                         files_completed: *files_completed,
                         total_files,
+                        bytes_transferred: *bytes_transferred,
+                        total_bytes,
                     },
                 );
 
-                // Upload file
                 let mut local_file = File::open(&local_entry)?;
                 let remote_file = sftp.create(Path::new(&remote_entry))?;
                 let mut writer = std::io::BufWriter::new(remote_file);
 
                 let mut buf = vec![0u8; CHUNK_SIZE];
+                let mut file_bytes: u64 = 0;
                 loop {
                     let n = local_file.read(&mut buf)?;
                     if n == 0 {
                         break;
                     }
                     writer.write_all(&buf[..n])?;
+                    file_bytes += n as u64;
                 }
                 writer.flush()?;
 
                 *files_completed += 1;
+                *bytes_transferred += file_bytes;
 
                 let _ = app.emit(
                     "scp-progress",
@@ -643,6 +699,8 @@ fn upload_directory_recursive(
                         current_file: local_entry.to_string_lossy().to_string(),
                         files_completed: *files_completed,
                         total_files,
+                        bytes_transferred: *bytes_transferred,
+                        total_bytes,
                     },
                 );
             }
@@ -659,6 +717,8 @@ fn upload_directory_recursive(
         transfer_id,
         &mut files_completed,
         total_files,
+        &mut bytes_transferred,
+        total_bytes,
     )?;
 
     Ok(())
