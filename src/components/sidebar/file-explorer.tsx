@@ -8,6 +8,7 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import type { FileNode } from '@/types/file';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { invoke } from '@tauri-apps/api/core';
+import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { cn } from '@/lib/utils';
 
 interface FileEntry {
@@ -16,6 +17,11 @@ interface FileEntry {
   isDir: boolean;
   isFile: boolean;
   isSymlink: boolean;
+}
+
+interface LocalPathInfo {
+  path: string;
+  is_dir: boolean;
 }
 
 // Inline input for creating new file/folder in the tree
@@ -43,7 +49,6 @@ const InlineCreateInput = React.forwardRef<HTMLInputElement, {
         placeholder={type === 'folder' ? 'folder name' : 'file name'}
         onKeyDown={onKeyDown}
         onBlur={(e) => {
-          // Only cancel if the input is empty; submit otherwise
           if (e.currentTarget.value.trim()) {
             onSubmit();
           } else {
@@ -74,19 +79,94 @@ export function FileExplorer() {
   const createInputRef = useRef<HTMLInputElement>(null);
   const [contextMenuPos, setContextMenuPos] = useState<{ x: number; y: number } | null>(null);
 
-  // Drag and drop state
-  const [dragOverPath, setDragOverPath] = useState<string | null>(null);
+  // Drag and drop state for Tauri v2
   const [isDraggingExternal, setIsDraggingExternal] = useState(false);
+  const [dragOverPath, setDragOverPath] = useState<string | null>(null);
+  const treeContainerRef = useRef<HTMLDivElement>(null);
 
   // Auto-focus when creating
   useEffect(() => {
     if (creatingIn) {
-      // Use requestAnimationFrame to ensure the input is mounted
       requestAnimationFrame(() => {
         createInputRef.current?.focus();
       });
     }
   }, [creatingIn]);
+
+  // Set up Tauri drag-drop event listener
+  useEffect(() => {
+    const unlisten = getCurrentWebview().onDragDropEvent((event) => {
+      if (event.payload.type === 'enter') {
+        // External files are being dragged into the window
+        setIsDraggingExternal(true);
+        // Try to find which directory is under the cursor
+        const pos = event.payload.position;
+        const target = findDirectoryAtPosition(pos.x, pos.y);
+        setDragOverPath(target);
+      } else if (event.payload.type === 'over') {
+        // Update the hover target as the mouse moves
+        const pos = event.payload.position;
+        const target = findDirectoryAtPosition(pos.x, pos.y);
+        setDragOverPath(target);
+      } else if (event.payload.type === 'drop') {
+        // Files dropped
+        setIsDraggingExternal(false);
+        setDragOverPath(null);
+
+        const paths: string[] = event.payload.paths;
+        if (!paths || paths.length === 0) return;
+
+        const pos = event.payload.position;
+        const targetPath = findDirectoryAtPosition(pos.x, pos.y) || currentPath;
+        if (!targetPath) return;
+
+        handleExternalDrop(paths, targetPath);
+      } else if (event.payload.type === 'leave') {
+        setIsDraggingExternal(false);
+        setDragOverPath(null);
+      }
+    });
+
+    return () => {
+      unlisten.then((fn) => fn());
+    };
+  }, [currentPath]);
+
+  // Find which directory tree item is at a given screen position
+  const findDirectoryAtPosition = (screenX: number, screenY: number): string | null => {
+    const el = document.elementFromPoint(screenX, screenY);
+    if (!el) return null;
+
+    // Walk up to find the closest [data-tree-item] that represents a directory
+    const treeItem = (el as HTMLElement).closest('[data-tree-item]') as HTMLElement | null;
+    if (treeItem) {
+      const path = treeItem.getAttribute('data-dir-path');
+      if (path) return path;
+    }
+
+    // If dropped on blank area of the tree, use currentPath
+    const container = (el as HTMLElement).closest('[data-tree-container]');
+    if (container) return currentPath || null;
+
+    return null;
+  };
+
+  // Handle files dropped from the local filesystem
+  const handleExternalDrop = async (localPaths: string[], targetPath: string) => {
+    try {
+      const pathInfos = await invoke<LocalPathInfo[]>('check_local_paths', { paths: localPaths });
+
+      for (const info of pathInfos) {
+        const fileName = info.path.split('/').pop() || info.path.split('\\').pop() || 'unknown';
+        const remotePath = `${targetPath}/${fileName}`;
+        await uploadViaSftp(info.path, remotePath, info.is_dir);
+      }
+
+      refresh();
+    } catch (error) {
+      console.error('Upload failed:', error);
+    }
+  };
 
   const handleCreateSubmit = async () => {
     if (!creatingIn) return;
@@ -116,17 +196,13 @@ export function FileExplorer() {
     }
   };
 
-  // Handle creating file/folder in a directory, expanding it first if needed
   const handleCreateInDirectory = async (parentPath: string, type: 'file' | 'folder') => {
-    // currentPath's contents are already shown in rootNodes, no need to expand
-    // Only expand if it's a subdirectory in the tree that's not yet expanded
     if (parentPath !== currentPath && !expandedPaths.has(parentPath)) {
       await toggleExpanded(parentPath);
     }
     setCreatingIn({ parentPath, type });
   };
 
-  // Find a FileNode by path in the tree
   const findNodeByPath = (path: string): FileNode | null => {
     const search = (nodes: FileNode[]): FileNode | null => {
       for (const node of nodes) {
@@ -141,25 +217,20 @@ export function FileExplorer() {
     return search(rootNodes);
   };
 
-  // Get the target directory for creating new file/folder from toolbar
   const getTargetDirectory = (): string => {
     if (selectedPath) {
-      // If currentPath is selected, create in currentPath
       if (selectedPath === currentPath) {
         return currentPath;
       }
       const selectedNode = findNodeByPath(selectedPath);
-      // If a directory is selected, create inside it
       if (selectedNode?.isDir) {
         return selectedPath;
       }
-      // If a file is selected, create in its parent directory
       const lastSlash = selectedPath.lastIndexOf('/');
       if (lastSlash > 0) {
         return selectedPath.substring(0, lastSlash);
       }
     }
-    // Fallback to current path
     return currentPath;
   };
 
@@ -302,7 +373,6 @@ export function FileExplorer() {
     setSuggestions([]);
   };
 
-  // Flatten tree for rendering, inserting inline create inputs at correct positions
   const renderItems = (): React.ReactNode[] => {
     const items: React.ReactNode[] = [];
 
@@ -316,13 +386,12 @@ export function FileExplorer() {
             onFileClick={handleFileClick}
             onCreateFile={(parentPath) => handleCreateInDirectory(parentPath, 'file')}
             onCreateFolder={(parentPath) => handleCreateInDirectory(parentPath, 'folder')}
-            onDragOverChange={(path) => setDragOverPath(path)}
+            isDragOver={isDraggingExternal && dragOverPath === node.path && node.isDir}
           />
         );
         if (node.isDir && expandedPaths.has(node.path)) {
           const childNodes = children[node.path] ?? [];
           addNodes(childNodes, level + 1);
-          // Show inline creation after expanded folder's children
           if (creatingIn && creatingIn.parentPath === node.path) {
             items.push(
               <InlineCreateInput
@@ -342,7 +411,6 @@ export function FileExplorer() {
 
     addNodes(rootNodes, 0);
 
-    // Root-level creation (creating in currentPath)
     if (creatingIn && creatingIn.parentPath === currentPath) {
       items.push(
         <InlineCreateInput
@@ -429,12 +497,13 @@ export function FileExplorer() {
 
       <ScrollArea className="flex-1 h-0">
         <div
+          ref={treeContainerRef}
+          data-tree-container
           className={cn(
             "py-0.5 min-h-full relative",
-            isDraggingExternal && "ring-2 ring-blue-500 ring-inset bg-blue-500/5"
+            isDraggingExternal && dragOverPath === currentPath && "ring-2 ring-blue-500 ring-inset bg-blue-500/5"
           )}
           onClick={(e) => {
-            // Only handle clicks on the container itself (blank area)
             if ((e.target as HTMLElement).closest('[data-tree-item]')) return;
             if (!currentPath) return;
             selectPath(currentPath);
@@ -444,59 +513,6 @@ export function FileExplorer() {
             if ((e.target as HTMLElement).closest('[data-tree-item]')) return;
             e.preventDefault();
             setContextMenuPos({ x: e.clientX, y: e.clientY });
-          }}
-          onDragEnter={(e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            if (e.dataTransfer.types.includes('Files') || e.dataTransfer.types.includes('text/plain')) {
-              setIsDraggingExternal(true);
-              setDragOverPath(currentPath);
-            }
-          }}
-          onDragOver={(e) => {
-            e.preventDefault();
-            e.stopPropagation();
-          }}
-          onDragLeave={(e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            // Only clear if leaving the container entirely
-            const rect = e.currentTarget.getBoundingClientRect();
-            const x = e.clientX;
-            const y = e.clientY;
-            if (x < rect.left || x > rect.right || y < rect.top || y > rect.bottom) {
-              setIsDraggingExternal(false);
-              setDragOverPath(null);
-            }
-          }}
-          onDrop={async (e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            setIsDraggingExternal(false);
-
-            // Determine drop target
-            const targetPath = dragOverPath || currentPath;
-            if (!targetPath) return;
-
-            // Handle file drop from external
-            if (e.dataTransfer.types.includes('Files')) {
-              const files = Array.from(e.dataTransfer.files);
-              for (const file of files) {
-                // @ts-ignore - path is available in Tauri
-                if (file.path) {
-                  // @ts-ignore
-                  const localPath = file.path;
-                  // @ts-ignore
-                  const remotePath = `${targetPath}/${file.name}`;
-                  // @ts-ignore
-                  const isDir = file.type === '' && file.size === 0;
-                  await uploadViaSftp(localPath, remotePath, isDir);
-                }
-              }
-              refresh();
-            }
-
-            setDragOverPath(null);
           }}
         >
           {isLoading && rootNodes.length === 0 ? (

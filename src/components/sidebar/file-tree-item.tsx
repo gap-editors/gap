@@ -12,13 +12,12 @@ interface FileTreeItemProps {
   onFileClick: (node: FileNode) => void;
   onCreateFile?: (parentPath: string) => void;
   onCreateFolder?: (parentPath: string) => void;
-  onDragOverChange?: (path: string | null) => void;
+  isDragOver?: boolean;
 }
 
-export function FileTreeItem({ node, level, onFileClick, onCreateFile, onCreateFolder, onDragOverChange }: FileTreeItemProps) {
-  const { expandedPaths, toggleExpanded, selectedPath, selectPath, deleteItem, refresh } = useFileExplorerStore();
+export function FileTreeItem({ node, level, onFileClick, onCreateFile, onCreateFolder, isDragOver }: FileTreeItemProps) {
+  const { expandedPaths, toggleExpanded, selectedPath, selectPath, deleteItem } = useFileExplorerStore();
   const downloadViaScp = useFileTransferStore((s) => s.downloadViaScp);
-  const uploadViaSftp = useFileTransferStore((s) => s.uploadViaSftp);
   const isExpanded = expandedPaths.has(node.path);
   const isSelected = selectedPath === node.path;
   const isDir = node.isDir;
@@ -26,7 +25,6 @@ export function FileTreeItem({ node, level, onFileClick, onCreateFile, onCreateF
   const [isRenaming, setIsRenaming] = useState(false);
   const [renameValue, setRenameValue] = useState(node.name);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
-  const [isDragOver, setIsDragOver] = useState(false);
   const renameInputRef = useRef<HTMLInputElement>(null);
   const itemRef = useRef<HTMLDivElement>(null);
 
@@ -41,7 +39,6 @@ export function FileTreeItem({ node, level, onFileClick, onCreateFile, onCreateF
   useEffect(() => {
     if (isRenaming && renameInputRef.current) {
       renameInputRef.current.focus();
-      // Select name without extension
       const dotIndex = renameValue.lastIndexOf('.');
       renameInputRef.current.setSelectionRange(
         0,
@@ -114,7 +111,6 @@ export function FileTreeItem({ node, level, onFileClick, onCreateFile, onCreateF
 
     try {
       if (isDir) {
-        // For directories, ask user to select a folder to save to
         const selectedPath = await open({
           directory: true,
           multiple: false,
@@ -126,8 +122,6 @@ export function FileTreeItem({ node, level, onFileClick, onCreateFile, onCreateF
           await downloadViaScp(node.path, localPath, true);
         }
       } else {
-        // For files, ask user to select save location
-        // Extract extension for filter, but don't force it
         const ext = node.name.includes('.') ? node.name.split('.').pop() : '';
         const selectedPath = await save({
           defaultPath: node.name,
@@ -169,6 +163,7 @@ export function FileTreeItem({ node, level, onFileClick, onCreateFile, onCreateF
       <div
         ref={itemRef}
         data-tree-item
+        data-dir-path={isDir ? node.path : undefined}
         className={cn(
           'flex items-center gap-1 py-0.5 pr-2 cursor-pointer hover:bg-accent/50 text-sm select-none',
           isSelected && 'bg-accent text-accent-foreground',
@@ -177,50 +172,6 @@ export function FileTreeItem({ node, level, onFileClick, onCreateFile, onCreateF
         style={{ paddingLeft: `${level * 12 + 8}px` }}
         onClick={handleClick}
         onContextMenu={handleContextMenu}
-        onDragEnter={(e) => {
-          if (!isDir) return;
-          e.preventDefault();
-          e.stopPropagation();
-          setIsDragOver(true);
-          onDragOverChange?.(node.path);
-        }}
-        onDragOver={(e) => {
-          if (!isDir) return;
-          e.preventDefault();
-          e.stopPropagation();
-        }}
-        onDragLeave={(e) => {
-          if (!isDir) return;
-          e.preventDefault();
-          e.stopPropagation();
-          setIsDragOver(false);
-          onDragOverChange?.(null);
-        }}
-        onDrop={async (e) => {
-          if (!isDir) return;
-          e.preventDefault();
-          e.stopPropagation();
-          setIsDragOver(false);
-          onDragOverChange?.(null);
-
-          // Handle file drop from external
-          if (e.dataTransfer.types.includes('Files')) {
-            const files = Array.from(e.dataTransfer.files);
-            for (const file of files) {
-              // @ts-ignore - path is available in Tauri
-              if (file.path) {
-                // @ts-ignore
-                const localPath = file.path;
-                // @ts-ignore
-                const remotePath = `${node.path}/${file.name}`;
-                // @ts-ignore
-                const isDirectory = file.type === '' && file.size === 0;
-                await uploadViaSftp(localPath, remotePath, isDirectory);
-              }
-            }
-            refresh();
-          }
-        }}
         title={node.name}
       >
         {isDir ? (

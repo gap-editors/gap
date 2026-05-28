@@ -723,3 +723,22 @@ fn upload_directory_recursive(
 
     Ok(())
 }
+
+#[derive(Debug, Clone, Serialize)]
+pub struct LocalPathInfo {
+    pub path: String,
+    pub is_dir: bool,
+}
+
+/// Check local paths to determine if each is a file or directory.
+/// Used for drag-and-drop upload to correctly set isDirectory.
+#[tauri::command]
+pub fn check_local_paths(paths: Vec<String>) -> Vec<LocalPathInfo> {
+    paths
+        .into_iter()
+        .map(|p| {
+            let is_dir = Path::new(&p).is_dir();
+            LocalPathInfo { path: p, is_dir }
+        })
+        .collect()
+}
