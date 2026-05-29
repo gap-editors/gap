@@ -324,26 +324,36 @@ export function MenuDialog() {
         </div>
 
         {/* Footer */}
-        <DialogFooter>
-          <Button variant="outline" onClick={() => {
-            setIsOpen(false);
-            setDialogType(null);
-          }}>
+        <div className="flex items-center justify-end gap-2 px-4 pt-2 pb-4">
+          <button
+            className="px-3 py-1.5 text-xs text-muted-foreground hover:text-foreground rounded-md transition-colors"
+            onClick={() => {
+              setIsOpen(false);
+              setDialogType(null);
+            }}
+          >
             Cancel
-          </Button>
+          </button>
           {dialogType === 'open-folder' && (
-            <Button onClick={handleSelectAsFolder}>
-              <FolderOpen className="w-3.5 h-3.5 mr-1.5" />
+            <button
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-blue-600/90 hover:bg-blue-500 rounded-md transition-colors shadow-sm shadow-blue-500/20"
+              onClick={handleSelectAsFolder}
+            >
+              <FolderOpen className="w-3.5 h-3.5" />
               Open Folder
-            </Button>
+            </button>
           )}
           {dialogType === 'new-file' && (
-            <Button onClick={handleCreateFile} disabled={!newFileName.trim()}>
-              <FilePlus2 className="w-3.5 h-3.5 mr-1.5" />
+            <button
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-blue-600/90 hover:bg-blue-500 rounded-md transition-colors shadow-sm shadow-blue-500/20 disabled:opacity-50 disabled:pointer-events-none"
+              onClick={handleCreateFile}
+              disabled={!newFileName.trim()}
+            >
+              <FilePlus2 className="w-3.5 h-3.5" />
               Create
-            </Button>
+            </button>
           )}
-        </DialogFooter>
+        </div>
       </DialogContent>
     </Dialog>
   );

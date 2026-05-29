@@ -1,4 +1,4 @@
-import { RefreshCw, HardDrive, FolderOpen, Folder, Loader2, FilePlus2, FolderPlus, File, AlertTriangle } from 'lucide-react';
+import { RefreshCw, HardDrive, FolderOpen, Folder, FilePlus2, FolderPlus, File, AlertTriangle } from 'lucide-react';
 import { useFileExplorerStore } from '@/stores/file-explorer-store';
 import { useConnectionStore } from '@/stores/connection-store';
 import { FileTreeItem } from './file-tree-item';
@@ -6,18 +6,11 @@ import { useEditorStore } from '@/stores/editor-store';
 import { useFileTransferStore } from '@/stores/file-transfer-store';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import type { FileNode } from '@/types/file';
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
+import { emit } from '@tauri-apps/api/event';
 import { cn } from '@/lib/utils';
-
-interface FileEntry {
-  name: string;
-  path: string;
-  isDir: boolean;
-  isFile: boolean;
-  isSymlink: boolean;
-}
 
 interface LocalPathInfo {
   path: string;
@@ -62,17 +55,11 @@ const InlineCreateInput = React.forwardRef<HTMLInputElement, {
 InlineCreateInput.displayName = 'InlineCreateInput';
 
 export function FileExplorer() {
-  const { rootNodes, children, currentPath, isLoading, error, expandedPaths, refresh, loadDirectory, createFile, createDirectory, toggleExpanded, selectedPath, selectPath } =
+  const { rootNodes, children, currentPath, isLoading, error, expandedPaths, refresh, createFile, createDirectory, toggleExpanded, selectedPath, selectPath } =
     useFileExplorerStore();
   const connectionState = useConnectionStore((s) => s.connectionState);
   const openRemoteFile = useEditorStore((s) => s.openRemoteFile);
   const uploadViaSftp = useFileTransferStore((s) => s.uploadViaSftp);
-  const [showOpenDialog, setShowOpenDialog] = useState(false);
-  const [openPath, setOpenPath] = useState('');
-  const [suggestions, setSuggestions] = useState<FileEntry[]>([]);
-  const [selectedSuggestion, setSelectedSuggestion] = useState(-1);
-  const [isLoadingSuggestions, setIsLoadingSuggestions] = useState(false);
-  const inputRef = useRef<HTMLInputElement>(null);
 
   // Inline creation state
   const [creatingIn, setCreatingIn] = useState<{ parentPath: string; type: 'file' | 'folder' } | null>(null);
@@ -331,141 +318,6 @@ export function FileExplorer() {
     openRemoteFile(node.path, node.name);
   };
 
-  const handleOpenFolder = async () => {
-    if (!openPath.trim()) return;
-    await loadDirectory(openPath.trim());
-    setShowOpenDialog(false);
-    setOpenPath('');
-    setSuggestions([]);
-  };
-
-  const parsePathInput = (input: string): { parent: string; partial: string } => {
-    const lastSlash = input.lastIndexOf('/');
-    if (lastSlash === -1) {
-      return { parent: '', partial: input };
-    }
-    if (lastSlash === 0) {
-      return { parent: '/', partial: input.slice(1) };
-    }
-    return {
-      parent: input.slice(0, lastSlash),
-      partial: input.slice(lastSlash + 1),
-    };
-  };
-
-  const fetchSuggestions = useCallback(async (path: string) => {
-    const { parent, partial } = parsePathInput(path);
-
-    if (!parent && path !== '/' && !path.startsWith('/')) {
-      setSuggestions([]);
-      return;
-    }
-
-    setIsLoadingSuggestions(true);
-    try {
-      const entries = await invoke<FileEntry[]>('list_directory', { path: parent || '/' });
-      const filtered = entries
-        .filter(e => e.isDir && e.name.toLowerCase().startsWith(partial.toLowerCase()))
-        .slice(0, 20);
-      setSuggestions(filtered);
-      setSelectedSuggestion(-1);
-    } catch {
-      setSuggestions([]);
-    } finally {
-      setIsLoadingSuggestions(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (!showOpenDialog) return;
-
-    const timer = setTimeout(() => {
-      if (openPath) {
-        fetchSuggestions(openPath);
-      } else {
-        setSuggestions([]);
-      }
-    }, 150);
-
-    return () => clearTimeout(timer);
-  }, [openPath, showOpenDialog, fetchSuggestions]);
-
-  useEffect(() => {
-    if (showOpenDialog) {
-      setSuggestions([]);
-      setSelectedSuggestion(-1);
-      const conn = useConnectionStore.getState().connectionState;
-      if (conn?.currentPath) {
-        setOpenPath(conn.currentPath);
-      }
-    }
-  }, [showOpenDialog]);
-
-  const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      if (selectedSuggestion >= 0 && suggestions[selectedSuggestion]) {
-        const selected = suggestions[selectedSuggestion];
-        setOpenPath(selected.path + '/');
-        setSuggestions([]);
-      } else {
-        handleOpenFolder();
-      }
-      return;
-    }
-
-    if (e.key === 'Escape') {
-      if (suggestions.length > 0) {
-        setSuggestions([]);
-        setSelectedSuggestion(-1);
-      } else {
-        setShowOpenDialog(false);
-      }
-      return;
-    }
-
-    if (e.key === 'ArrowDown') {
-      e.preventDefault();
-      if (suggestions.length > 0) {
-        setSelectedSuggestion(prev => (prev + 1) % suggestions.length);
-      }
-      return;
-    }
-
-    if (e.key === 'ArrowUp') {
-      e.preventDefault();
-      if (suggestions.length > 0) {
-        setSelectedSuggestion(prev => (prev - 1 + suggestions.length) % suggestions.length);
-      }
-      return;
-    }
-
-    if (e.key === 'Tab') {
-      e.preventDefault();
-      if (selectedSuggestion >= 0 && suggestions[selectedSuggestion]) {
-        const selected = suggestions[selectedSuggestion];
-        setOpenPath(selected.path + '/');
-        setSuggestions([]);
-      } else if (suggestions.length > 0) {
-        setOpenPath(suggestions[0].path + '/');
-        setSuggestions([]);
-      }
-    }
-  };
-
-  const handleSuggestionClick = (entry: FileEntry) => {
-    setOpenPath(entry.path + '/');
-    setSuggestions([]);
-    inputRef.current?.focus();
-  };
-
-  const handleSuggestionDoubleClick = (entry: FileEntry) => {
-    loadDirectory(entry.path);
-    setShowOpenDialog(false);
-    setOpenPath('');
-    setSuggestions([]);
-  };
-
   const renderItems = (): React.ReactNode[] => {
     const items: React.ReactNode[] = [];
 
@@ -562,7 +414,7 @@ export function FileExplorer() {
             </>
           )}
           <button
-            onClick={() => setShowOpenDialog(true)}
+            onClick={() => emit('menu-open-folder')}
             className="p-1 text-muted-foreground hover:text-foreground hover:bg-accent rounded transition-colors cursor-pointer"
             title="Open Folder"
           >
@@ -617,7 +469,7 @@ export function FileExplorer() {
               <FolderOpen className="w-6 h-6 opacity-50" />
               <span>No folder open</span>
               <button
-                onClick={() => setShowOpenDialog(true)}
+                onClick={() => emit('menu-open-folder')}
                 className="text-blue-400 hover:text-blue-300 cursor-pointer"
               >
                 Open a folder
@@ -659,73 +511,6 @@ export function FileExplorer() {
             </button>
           </div>
         </>
-      )}
-
-      {/* Open Folder Dialog */}
-      {showOpenDialog && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center">
-          <div className="absolute inset-0 bg-black/60" onClick={() => setShowOpenDialog(false)} />
-          <div className="relative bg-zinc-900 border border-border rounded-lg shadow-xl w-full max-w-md mx-4 p-4">
-            <h3 className="text-sm font-medium mb-3">Open Folder</h3>
-            <div className="relative overflow-visible">
-              <input
-                ref={inputRef}
-                type="text"
-                value={openPath}
-                onChange={(e) => setOpenPath(e.target.value)}
-                placeholder="/home/user/project"
-                className="w-full px-3 py-2 bg-zinc-800 border border-border rounded text-sm focus:outline-none focus:ring-1 focus:ring-blue-500"
-                onKeyDown={handleKeyDown}
-                autoFocus
-              />
-
-              {suggestions.length > 0 && (
-                <div className="absolute z-[100] w-full mt-1 bg-zinc-800 border border-border rounded-lg shadow-xl max-h-80 overflow-y-auto">
-                  {suggestions.map((entry, index) => (
-                    <div
-                      key={entry.path}
-                      className={cn(
-                        'flex items-center gap-2 px-3 py-2 cursor-pointer transition-colors',
-                        index === selectedSuggestion
-                          ? 'bg-blue-500/20 text-blue-400'
-                          : 'hover:bg-zinc-700'
-                      )}
-                      onClick={() => handleSuggestionClick(entry)}
-                      onDoubleClick={() => handleSuggestionDoubleClick(entry)}
-                      title={entry.path}
-                    >
-                      <Folder className="w-4 h-4 text-amber-400 shrink-0" />
-                      <span className="text-sm truncate">{entry.name}</span>
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {isLoadingSuggestions && (
-                <div className="absolute right-3 top-1/2 -translate-y-1/2">
-                  <Loader2 className="w-4 h-4 animate-spin text-muted-foreground" />
-                </div>
-              )}
-            </div>
-            <p className="text-xs text-muted-foreground mt-2">
-              Press Tab or Enter to autocomplete, Enter to open, ↑↓ to navigate
-            </p>
-            <div className="flex justify-end gap-2 mt-3">
-              <button
-                onClick={() => setShowOpenDialog(false)}
-                className="px-3 py-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={handleOpenFolder}
-                className="px-3 py-1.5 text-xs bg-blue-600 hover:bg-blue-500 text-white rounded transition-colors"
-              >
-                Open
-              </button>
-            </div>
-          </div>
-        </div>
       )}
 
       {/* Upload Conflict Dialog */}
