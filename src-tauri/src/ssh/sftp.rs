@@ -221,6 +221,110 @@ pub struct FileTypeInfo {
     pub can_open: bool,
 }
 
+/// Result of opening a file — combines stat, binary detection, and content read
+/// into a single SSH session, avoiding multiple round-trips.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OpenFileResult {
+    pub content: Option<String>,
+    pub size: u64,
+    pub is_text: bool,
+    pub is_binary: bool,
+    pub is_empty: bool,
+    pub too_large: bool,
+    pub mime_type: Option<String>,
+}
+
+/// Open a remote file efficiently: stat → size check → read → binary detect,
+/// all within a single SFTP session (one SSH round-trip for stat + one for read,
+/// instead of 3+ separate Tauri command calls).
+///
+/// Binary detection uses the same heuristic as git: check the first 8 KB for
+/// null bytes. This avoids running the `file` command on the remote server
+/// (which requires two additional SSH exec channels).
+pub fn open_file_optimized(
+    state: &SSHState,
+    path: &str,
+    max_size: u64,
+) -> Result<OpenFileResult, AppError> {
+    let path_buf = Path::new(path);
+    state.with_session(|_session, sftp| {
+        // Step 1: stat to get file size
+        let stat = sftp.stat(path_buf)?;
+        let size = stat.size.unwrap_or(0);
+
+        // Step 2: empty file — open directly as text
+        if size == 0 {
+            return Ok(OpenFileResult {
+                content: Some(String::new()),
+                size: 0,
+                is_text: true,
+                is_binary: false,
+                is_empty: true,
+                too_large: false,
+                mime_type: Some("inode/x-empty".to_string()),
+            });
+        }
+
+        // Step 3: check size limit
+        if size > max_size {
+            return Ok(OpenFileResult {
+                content: None,
+                size,
+                is_text: false,
+                is_binary: false,
+                is_empty: false,
+                too_large: true,
+                mime_type: None,
+            });
+        }
+
+        // Step 4: read file content
+        let file = sftp.open(path_buf)?;
+        let mut contents = Vec::with_capacity(std::cmp::min(size as usize, 8192));
+        let mut reader = std::io::BufReader::new(file);
+        reader.read_to_end(&mut contents)?;
+
+        // Step 5: binary detection — check first 8 KB for null bytes (same heuristic as git)
+        let check_len = std::cmp::min(contents.len(), 8192);
+        let is_binary = contents[..check_len].iter().any(|&b| b == 0);
+
+        if is_binary {
+            return Ok(OpenFileResult {
+                content: None,
+                size,
+                is_text: false,
+                is_binary: true,
+                is_empty: false,
+                too_large: false,
+                mime_type: Some("application/octet-stream".to_string()),
+            });
+        }
+
+        // Step 6: convert to UTF-8 string
+        match String::from_utf8(contents) {
+            Ok(text) => Ok(OpenFileResult {
+                content: Some(text),
+                size,
+                is_text: true,
+                is_binary: false,
+                is_empty: false,
+                too_large: false,
+                mime_type: Some("text/plain".to_string()),
+            }),
+            Err(_) => Ok(OpenFileResult {
+                content: None,
+                size,
+                is_text: false,
+                is_binary: true,
+                is_empty: false,
+                too_large: false,
+                mime_type: Some("application/octet-stream".to_string()),
+            }),
+        }
+    })
+}
+
 pub fn detect_file_type(state: &SSHState, path: &str) -> Result<FileTypeInfo, AppError> {
     state.with_session(|session, _sftp| {
         // Use `file` command to detect file type

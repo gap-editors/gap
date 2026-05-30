@@ -1,7 +1,7 @@
 use tauri::State;
 
 use crate::error::AppError;
-use crate::ssh::sftp::{ContentSearchOptions, FileEntry, FileInfo, FileSearchResult, FileTypeInfo};
+use crate::ssh::sftp::{ContentSearchOptions, FileEntry, FileInfo, FileSearchResult, FileTypeInfo, OpenFileResult};
 use crate::AppState;
 
 #[tauri::command]
@@ -128,6 +128,21 @@ pub async fn file_exists(
 ) -> Result<bool, AppError> {
     let ssh = state.ssh.clone();
     tokio::task::spawn_blocking(move || crate::ssh::sftp::exists(&ssh, &path))
+        .await
+        .map_err(|e| AppError::Connection(e.to_string()))?
+}
+
+/// Open a remote file with a single optimized call that combines
+/// stat + binary detection + content read, avoiding 3 separate round-trips.
+#[tauri::command]
+pub async fn open_remote_file(
+    state: State<'_, AppState>,
+    path: String,
+    max_size: Option<u64>,
+) -> Result<OpenFileResult, AppError> {
+    let ssh = state.ssh.clone();
+    let max = max_size.unwrap_or(10 * 1024 * 1024); // Default 10 MB
+    tokio::task::spawn_blocking(move || crate::ssh::sftp::open_file_optimized(&ssh, &path, max))
         .await
         .map_err(|e| AppError::Connection(e.to_string()))?
 }

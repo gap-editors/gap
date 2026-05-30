@@ -201,10 +201,7 @@ export function MenuDialog() {
 
   const handleOpenFile = async (path: string, name: string, _isDirectory: boolean) => {
     if (!connectionState) return;
-    const conn = savedConnections.find((c) => c.id === connectionState.connectionId);
-    const connName = conn?.name || 'Unknown';
     await openRemoteFile(path, name);
-    await addRecentFile(path, name, connectionState.connectionId, connName, false);
     setIsOpen(false);
     setDialogType(null);
   };

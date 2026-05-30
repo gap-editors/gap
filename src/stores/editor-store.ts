@@ -1,12 +1,188 @@
 import { create } from 'zustand';
 import { invoke } from '@tauri-apps/api/core';
 import type { EditorTab } from '@/types/editor';
-import type { FileTypeInfo } from '@/types/file';
 import { useConnectionStore } from './connection-store';
 import { useRecentFilesStore } from './recent-files-store';
 
 // Maximum file size to load (10MB)
 const MAX_FILE_SIZE = 10 * 1024 * 1024;
+
+// ============ Content Cache ============
+
+interface CachedFile {
+  content: string;
+  language: string;
+  size: number;
+  timestamp: number;
+}
+
+const MAX_CACHE_SIZE = 50;
+
+/** In-memory LRU cache for file contents. Eliminates re-fetching recently opened files. */
+class FileContentCache {
+  private cache = new Map<string, CachedFile>();
+
+  get(filePath: string): CachedFile | undefined {
+    const entry = this.cache.get(filePath);
+    if (entry) {
+      // Move to end (most recently used) by re-inserting
+      this.cache.delete(filePath);
+      this.cache.set(filePath, entry);
+    }
+    return entry;
+  }
+
+  set(filePath: string, content: string, language: string, size: number): void {
+    // Delete first to ensure insertion order (Map maintains insertion order)
+    this.cache.delete(filePath);
+    this.cache.set(filePath, { content, language, size, timestamp: Date.now() });
+
+    // Evict oldest entries if over limit
+    if (this.cache.size > MAX_CACHE_SIZE) {
+      const keysToDelete = Array.from(this.cache.keys()).slice(0, this.cache.size - MAX_CACHE_SIZE);
+      for (const key of keysToDelete) {
+        this.cache.delete(key);
+      }
+    }
+  }
+
+  has(filePath: string): boolean {
+    return this.cache.has(filePath);
+  }
+
+  invalidate(filePath: string): void {
+    this.cache.delete(filePath);
+  }
+
+  clear(): void {
+    this.cache.clear();
+  }
+}
+
+const contentCache = new FileContentCache();
+
+// ============ Prefetch Manager ============
+
+/** Adapter to decouple from file-explorer-store and avoid circular dependency. */
+let getSiblingsFn: ((filePath: string) => Array<{ path: string; size: number; isDir: boolean }> | null) | null = null;
+
+/**
+ * Register a function that returns sibling files for a given file path.
+ * Called at app init from the component layer where both stores are imported.
+ */
+export function registerSiblingsProvider(
+  fn: (filePath: string) => Array<{ path: string; size: number; isDir: boolean }> | null
+) {
+  getSiblingsFn = fn;
+}
+
+/** Tracks which files are currently being prefetched to avoid duplicate requests. */
+const prefetchingFiles = new Set<string>();
+
+/** Known text file extensions — skip prefetching for non-text files. */
+const TEXT_EXTENSIONS = new Set([
+  'txt', 'md', 'json', 'yaml', 'yml', 'toml', 'ini', 'cfg', 'conf',
+  'js', 'jsx', 'ts', 'tsx', 'mjs', 'cjs',
+  'py', 'rb', 'go', 'rs', 'java', 'kt', 'swift', 'dart', 'lua',
+  'c', 'h', 'cpp', 'hpp', 'cs', 'php',
+  'html', 'htm', 'css', 'scss', 'less', 'vue', 'svelte',
+  'sh', 'bash', 'zsh', 'fish',
+  'sql', 'xml', 'svg',
+  'gitignore', 'env', 'dockerfile', 'makefile',
+  'lock', 'log',
+  'tf', 'tfvars',
+  'proto', 'graphql', 'gql',
+  'rs', 'toml',
+]);
+
+const MAX_PREFETCH_SIZE = 256 * 1024; // Only prefetch files under 256KB
+const MAX_PREFETCH_CONCURRENT = 3;    // Max concurrent prefetch requests
+
+let activePrefetchCount = 0;
+const prefetchQueue: string[] = [];
+
+function isLikelyTextFile(path: string, size: number): boolean {
+  if (size > MAX_PREFETCH_SIZE) return false;
+  const ext = path.split('.').pop()?.toLowerCase() ?? '';
+  // Files with no extension could be text (Makefile, Dockerfile, etc.)
+  if (!ext) {
+    const name = path.split('/').pop()?.toLowerCase() ?? '';
+    return ['makefile', 'dockerfile', 'vagrantfile', 'gemfile', 'rakefile', '.gitignore', '.env'].some(n => name.includes(n));
+  }
+  return TEXT_EXTENSIONS.has(ext);
+}
+
+/** Prefetch a file in the background — non-blocking, best-effort. */
+function prefetchFile(filePath: string): void {
+  // Skip if already cached, already prefetching, or already in queue
+  if (contentCache.has(filePath) || prefetchingFiles.has(filePath) || prefetchQueue.includes(filePath)) {
+    return;
+  }
+
+  prefetchQueue.push(filePath);
+  processPrefetchQueue();
+}
+
+function processPrefetchQueue(): void {
+  while (activePrefetchCount < MAX_PREFETCH_CONCURRENT && prefetchQueue.length > 0) {
+    const filePath = prefetchQueue.shift()!;
+    if (contentCache.has(filePath) || prefetchingFiles.has(filePath)) continue;
+
+    prefetchingFiles.add(filePath);
+    activePrefetchCount++;
+
+    invoke<{
+      content: string | null;
+      size: number;
+      isText: boolean;
+      isBinary: boolean;
+      tooLarge: boolean;
+    }>('open_remote_file', { path: filePath, maxSize: MAX_PREFETCH_SIZE })
+      .then((result) => {
+        if (result.content && result.isText) {
+          const language = getLanguageFromPath(filePath);
+          contentCache.set(filePath, result.content, language, result.size);
+        }
+      })
+      .catch(() => {
+        // Prefetch is best-effort; ignore errors
+      })
+      .finally(() => {
+        prefetchingFiles.delete(filePath);
+        activePrefetchCount--;
+        processPrefetchQueue();
+      });
+  }
+}
+
+/** Prefetch sibling files in the same directory as the just-opened file. */
+function prefetchSiblings(openedFilePath: string): void {
+  if (!getSiblingsFn) return;
+
+  // Defer to avoid blocking the current operation
+  setTimeout(() => {
+    try {
+      const siblings = getSiblingsFn!(openedFilePath);
+      if (!siblings) return;
+
+      // Prefetch up to 5 sibling text files that aren't the current file and aren't already cached
+      let count = 0;
+      for (const node of siblings) {
+        if (count >= 5) break;
+        if (node.isDir || node.path === openedFilePath) continue;
+        if (contentCache.has(node.path)) continue;
+        if (!isLikelyTextFile(node.path, node.size)) continue;
+
+        prefetchFile(node.path);
+        count++;
+      }
+    } catch {
+      // Best effort — don't break anything
+    }
+  }, 100);
+}
+
+// ============ Store ============
 
 interface PendingClose {
   tabId: string;
@@ -40,6 +216,8 @@ interface EditorStore {
   clearAutoSave: (tabId: string) => void;
   setHighlightLine: (tabId: string, lineNumber: number) => void;
   clearHighlightLine: () => void;
+  invalidateCache: (filePath: string) => void;
+  prefetchFile: (filePath: string) => void;
 }
 
 export const useEditorStore = create<EditorStore>((set, get) => ({
@@ -92,17 +270,57 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
 
   openRemoteFile: async (filePath, fileName, lineNumber) => {
     const { tabs, loadingTabs } = get();
+
+    // If file is already open in a tab, just activate it
     const existing = tabs.find((t) => t.filePath === filePath);
     if (existing) {
       set({ activeTabId: existing.id });
-      // Jump to line if specified
       if (lineNumber && lineNumber > 0) {
         get().setHighlightLine(existing.id, lineNumber);
       }
       return;
     }
 
+    // Check content cache first — if we have it, open instantly with no loading state
+    const cached = contentCache.get(filePath);
+    if (cached) {
+      const id = crypto.randomUUID();
+      const tab: EditorTab = {
+        id,
+        filePath,
+        fileName,
+        content: cached.content,
+        originalContent: cached.content,
+        isModified: false,
+        isLoading: false,
+        isReadOnly: false,
+        cursorLine: lineNumber ? lineNumber - 1 : 0,
+        cursorColumn: 0,
+        openedAt: new Date().toISOString(),
+        language: cached.language,
+      };
+
+      set({
+        tabs: [...tabs, tab],
+        activeTabId: id,
+      });
+
+      if (lineNumber && lineNumber > 0) {
+        get().setHighlightLine(id, lineNumber);
+      }
+
+      addRecentFile(filePath, fileName);
+      get().setupAutoSave(id);
+
+      // Prefetch siblings in the background
+      prefetchSiblings(filePath);
+      return;
+    }
+
+    // No cache — need to fetch. Use the optimized single-call backend command.
     const id = crypto.randomUUID();
+
+    // Create tab with loading state but optimistically show it
     const loadingTab: EditorTab = {
       id,
       filePath,
@@ -127,45 +345,21 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
     });
 
     try {
-      // Check file size first — empty files (0 bytes) are always openable as text
-      const fileInfo = await invoke<{ size: number }>('get_file_info', { path: filePath });
+      // Single optimized backend call instead of 3 sequential calls
+      const result = await invoke<{
+        content: string | null;
+        size: number;
+        isText: boolean;
+        isBinary: boolean;
+        tooLarge: boolean;
+      }>('open_remote_file', { path: filePath, maxSize: MAX_FILE_SIZE });
 
       if (!get().loadingTabs.has(id)) return;
 
-      if (fileInfo.size === 0) {
-        // Empty file — open directly as text
-        const language = getLanguageFromPath(filePath);
-        set((state) => ({
-          tabs: state.tabs.map((t) =>
-            t.id === id
-              ? { ...t, content: '', originalContent: '', isLoading: false, language }
-              : t
-          ),
-          loadingTabs: new Set([...state.loadingTabs].filter(x => x !== id)),
-        }));
+      const language = getLanguageFromPath(filePath);
 
-        // Add to recent files
-        const connectionState = useConnectionStore.getState().connectionState;
-        if (connectionState?.connectionId) {
-          const savedConnections = useConnectionStore.getState().savedConnections;
-          const conn = savedConnections.find(c => c.id === connectionState.connectionId);
-          if (conn) {
-            await useRecentFilesStore.getState().addRecentFile(
-              filePath,
-              fileName,
-              connectionState.connectionId,
-              conn.name,
-              false,
-            );
-          }
-        }
-
-        get().setupAutoSave(id);
-        return;
-      }
-
-      if (fileInfo.size > MAX_FILE_SIZE) {
-        const sizeMB = (fileInfo.size / (1024 * 1024)).toFixed(2);
+      if (result.tooLarge) {
+        const sizeMB = (result.size / (1024 * 1024)).toFixed(2);
         set((state) => ({
           tabs: state.tabs.map((t) =>
             t.id === id
@@ -177,15 +371,11 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
         return;
       }
 
-      const typeInfo = await invoke<FileTypeInfo>('detect_file_type', { path: filePath });
-
-      if (!get().loadingTabs.has(id)) return;
-
-      if (!typeInfo.canOpen) {
+      if (result.isBinary) {
         set((state) => ({
           tabs: state.tabs.map((t) =>
             t.id === id
-              ? { ...t, isLoading: false, isReadOnly: true, content: `[Binary file]\n\nThis file cannot be opened in the editor.\n\nType: ${typeInfo.description}` }
+              ? { ...t, isLoading: false, isReadOnly: true, content: `[Binary file]\n\nThis file cannot be opened in the editor.` }
               : t
           ),
           loadingTabs: new Set([...state.loadingTabs].filter(x => x !== id)),
@@ -193,12 +383,8 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
         return;
       }
 
-      const content = await invoke<string>('read_file', { path: filePath });
-
-      if (!get().loadingTabs.has(id)) return;
-
-      const language = getLanguageFromPath(filePath);
-
+      // Success — update tab with content
+      const content = result.content ?? '';
       set((state) => ({
         tabs: state.tabs.map((t) =>
           t.id === id
@@ -208,23 +394,14 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
         loadingTabs: new Set([...state.loadingTabs].filter(x => x !== id)),
       }));
 
-      // Add to recent files
-      const connectionState = useConnectionStore.getState().connectionState;
-      if (connectionState?.connectionId) {
-        const savedConnections = useConnectionStore.getState().savedConnections;
-        const conn = savedConnections.find(c => c.id === connectionState.connectionId);
-        if (conn) {
-          await useRecentFilesStore.getState().addRecentFile(
-            filePath,
-            fileName,
-            connectionState.connectionId,
-            conn.name,
-            false,
-          );
-        }
-      }
+      // Cache the content for future opens
+      contentCache.set(filePath, content, language, result.size);
 
+      addRecentFile(filePath, fileName);
       get().setupAutoSave(id);
+
+      // Prefetch sibling files in the background
+      prefetchSiblings(filePath);
     } catch (e) {
       const errMsg = e && typeof e === 'object' && 'message' in e
         ? String((e as { message: string }).message)
@@ -239,6 +416,20 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
         loadingTabs: new Set([...state.loadingTabs].filter(x => x !== id)),
       }));
     }
+  },
+
+  invalidateCache: (filePath: string) => {
+    contentCache.invalidate(filePath);
+  },
+
+  prefetchFile: (filePath: string) => {
+    // Skip if already open in a tab
+    const { tabs } = get();
+    if (tabs.some(t => t.filePath === filePath)) return;
+    // Skip if already cached
+    if (contentCache.has(filePath)) return;
+    // Trigger background prefetch
+    prefetchFile(filePath);
   },
 
   cancelLoading: (tabId: string) => {
@@ -391,6 +582,8 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
 
     await invoke('write_file', { path: tab.filePath, content: tab.content });
     get().markTabAsSaved(tab.id);
+    // Update cache with latest content
+    contentCache.set(tab.filePath, tab.content, tab.language ?? 'plaintext', 0);
   },
 
   saveTab: async (tabId: string) => {
@@ -400,6 +593,8 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
 
     await invoke('write_file', { path: tab.filePath, content: tab.content });
     get().markTabAsSaved(tabId);
+    // Update cache with latest content
+    contentCache.set(tab.filePath, tab.content, tab.language ?? 'plaintext', 0);
   },
 
   confirmClose: async (save: boolean) => {
@@ -453,6 +648,26 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
     set({ pendingClose: null });
   },
 }));
+
+// ============ Helper ============
+
+/** Add to recent files — extracted to avoid duplication. */
+async function addRecentFile(filePath: string, fileName: string) {
+  const connectionState = useConnectionStore.getState().connectionState;
+  if (connectionState?.connectionId) {
+    const savedConnections = useConnectionStore.getState().savedConnections;
+    const conn = savedConnections.find(c => c.id === connectionState.connectionId);
+    if (conn) {
+      await useRecentFilesStore.getState().addRecentFile(
+        filePath,
+        fileName,
+        connectionState.connectionId,
+        conn.name,
+        false,
+      );
+    }
+  }
+}
 
 function getLanguageFromPath(path: string): string {
   const ext = path.split('.').pop()?.toLowerCase() ?? '';

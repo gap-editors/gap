@@ -161,6 +161,7 @@ pub fn run() {
             commands::files::detect_file_type,
             commands::files::read_link,
             commands::files::search_files,
+            commands::files::open_remote_file,
             // Transfer commands
             commands::transfer::upload_file,
             commands::transfer::download_file,

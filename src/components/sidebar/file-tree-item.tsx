@@ -3,8 +3,9 @@ import { File, Folder, FolderOpen, ChevronRight, FilePlus2, FolderPlus, Pencil, 
 import type { FileNode } from '@/types/file';
 import { useFileExplorerStore } from '@/stores/file-explorer-store';
 import { useFileTransferStore } from '@/stores/file-transfer-store';
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { open, save } from '@tauri-apps/plugin-dialog';
+import { useEditorStore } from '@/stores/editor-store';
 
 interface FileTreeItemProps {
   node: FileNode;
@@ -27,6 +28,22 @@ export function FileTreeItem({ node, level, onFileClick, onCreateFile, onCreateF
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const renameInputRef = useRef<HTMLInputElement>(null);
   const itemRef = useRef<HTMLDivElement>(null);
+  const hoverTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Hover prefetch: start loading file content after 300ms hover
+  const handleMouseEnter = useCallback(() => {
+    if (isDir) return;
+    hoverTimerRef.current = setTimeout(() => {
+      useEditorStore.getState().prefetchFile(node.path);
+    }, 300);
+  }, [isDir, node.path]);
+
+  const handleMouseLeave = useCallback(() => {
+    if (hoverTimerRef.current) {
+      clearTimeout(hoverTimerRef.current);
+      hoverTimerRef.current = null;
+    }
+  }, []);
 
   // Auto-scroll into view when selected
   useEffect(() => {
@@ -34,6 +51,15 @@ export function FileTreeItem({ node, level, onFileClick, onCreateFile, onCreateF
       itemRef.current.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     }
   }, [isSelected]);
+
+  // Clean up hover timer on unmount
+  useEffect(() => {
+    return () => {
+      if (hoverTimerRef.current) {
+        clearTimeout(hoverTimerRef.current);
+      }
+    };
+  }, []);
 
   // Focus rename input
   useEffect(() => {
@@ -172,6 +198,8 @@ export function FileTreeItem({ node, level, onFileClick, onCreateFile, onCreateF
         style={{ paddingLeft: `${level * 12 + 8}px` }}
         onClick={handleClick}
         onContextMenu={handleContextMenu}
+        onMouseEnter={handleMouseEnter}
+        onMouseLeave={handleMouseLeave}
         title={node.name}
       >
         {isDir ? (
