@@ -6,27 +6,32 @@ import { useLayoutStore } from '@/stores/layout-store';
 import { useSearchStore } from '@/stores/search-store';
 import type { EditorTab } from '@/types/editor';
 
-// Custom hook to get effective theme (resolves 'system' to 'dark' or 'light')
-function useEffectiveTheme() {
+// Resolve themeMode to effective dark/light, listening for system changes
+function useEffectiveTheme(): 'dark' | 'light' {
   const themeMode = useSettingsStore((s) => s.settings.theme.themeMode);
-  const [effectiveTheme, setEffectiveTheme] = useState<'dark' | 'light'>('dark');
+  const [resolved, setResolved] = useState<'dark' | 'light'>(() => {
+    if (typeof window === 'undefined') return 'dark';
+    if (themeMode === 'system') {
+      return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    }
+    return themeMode;
+  });
 
   useEffect(() => {
-    if (themeMode === 'system') {
-      const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
-      setEffectiveTheme(mediaQuery.matches ? 'dark' : 'light');
-
-      const handler = (e: MediaQueryListEvent) => {
-        setEffectiveTheme(e.matches ? 'dark' : 'light');
-      };
-      mediaQuery.addEventListener('change', handler);
-      return () => mediaQuery.removeEventListener('change', handler);
-    } else {
-      setEffectiveTheme(themeMode);
+    if (themeMode !== 'system') {
+      setResolved(themeMode);
+      return;
     }
+
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    setResolved(mq.matches ? 'dark' : 'light');
+
+    const handler = (e: MediaQueryListEvent) => setResolved(e.matches ? 'dark' : 'light');
+    mq.addEventListener('change', handler);
+    return () => mq.removeEventListener('change', handler);
   }, [themeMode]);
 
-  return effectiveTheme;
+  return resolved;
 }
 
 // Panel index for search panel

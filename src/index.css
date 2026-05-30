@@ -221,3 +221,12 @@
 .xterm {
   padding: 4px 8px;
 }
+
+/* Override xterm-viewport's hardcoded #000 background */
+.dark .xterm .xterm-viewport {
+  background-color: #181818 !important;
+}
+
+.light .xterm .xterm-viewport {
+  background-color: #FFFFFF !important;
+}

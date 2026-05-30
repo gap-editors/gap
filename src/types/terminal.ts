@@ -35,7 +35,7 @@ export const defaultTerminalSettings: TerminalSettings = {
 };
 
 export const terminalTheme = {
-  background: '#1E1E1E',
+  background: '#181818',
   foreground: '#D4D4D4',
   black: '#000000',
   red: '#CD3131',
@@ -58,23 +58,23 @@ export const terminalTheme = {
 // Light theme for terminal
 export const terminalThemeLight = {
   background: '#FFFFFF',
-  foreground: '#333333',
+  foreground: '#1E1E1E',
   black: '#000000',
-  red: '#CD3131',
-  green: '#008000',
-  yellow: '#795E26',
-  blue: '#2472C8',
-  magenta: '#BC3FBC',
-  cyan: '#11A8CD',
-  white: '#333333',
-  brightBlack: '#666666',
-  brightRed: '#CD3131',
-  brightGreen: '#008000',
-  brightYellow: '#795E26',
-  brightBlue: '#2472C8',
-  brightMagenta: '#BC3FBC',
-  brightCyan: '#11A8CD',
-  brightWhite: '#333333',
+  red: '#C50F1F',
+  green: '#13A10E',
+  yellow: '#C19C00',
+  blue: '#0037DA',
+  magenta: '#881798',
+  cyan: '#3B96DD',
+  white: '#1E1E1E',
+  brightBlack: '#767676',
+  brightRed: '#E74856',
+  brightGreen: '#16C60C',
+  brightYellow: '#F9F1A5',
+  brightBlue: '#3B78FF',
+  brightMagenta: '#B4009E',
+  brightCyan: '#61D6D6',
+  brightWhite: '#1E1E1E',
 };
 
 // Get terminal theme based on app theme mode
