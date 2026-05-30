@@ -20,7 +20,7 @@ export function EditorTabs() {
   };
 
   return (
-    <div className="flex items-center bg-zinc-950 border-b border-border overflow-x-auto shrink-0 h-9 select-none">
+    <div className="flex items-center bg-sidebar border-b border-border overflow-x-auto shrink-0 h-9 select-none">
       {tabs.map((tab) => {
         const isActive = tab.id === activeTabId;
         return (
@@ -29,8 +29,8 @@ export function EditorTabs() {
             className={cn(
               'flex items-center gap-1.5 px-3 h-full cursor-pointer border-r border-border text-xs min-w-0 max-w-[160px] shrink-0 group',
               isActive
-                ? 'bg-background text-foreground border-t-2 border-t-blue-500'
-                : 'bg-zinc-950 text-muted-foreground hover:bg-accent/30 border-t-2 border-t-transparent'
+                ? 'bg-background text-foreground border-t-2 border-t-primary'
+                : 'bg-sidebar text-muted-foreground hover:bg-accent/30 border-t-2 border-t-transparent'
             )}
             onClick={() => activateTab(tab.id)}
             onContextMenu={(e) => handleContextMenu(e, tab.id)}

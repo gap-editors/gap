@@ -54,3 +54,30 @@ export const terminalTheme = {
   brightCyan: '#29B8DB',
   brightWhite: '#E5E5E5',
 };
+
+// Light theme for terminal
+export const terminalThemeLight = {
+  background: '#FFFFFF',
+  foreground: '#333333',
+  black: '#000000',
+  red: '#CD3131',
+  green: '#008000',
+  yellow: '#795E26',
+  blue: '#2472C8',
+  magenta: '#BC3FBC',
+  cyan: '#11A8CD',
+  white: '#333333',
+  brightBlack: '#666666',
+  brightRed: '#CD3131',
+  brightGreen: '#008000',
+  brightYellow: '#795E26',
+  brightBlue: '#2472C8',
+  brightMagenta: '#BC3FBC',
+  brightCyan: '#11A8CD',
+  brightWhite: '#333333',
+};
+
+// Get terminal theme based on app theme mode
+export function getTerminalTheme(theme: 'dark' | 'light') {
+  return theme === 'dark' ? terminalTheme : terminalThemeLight;
+}

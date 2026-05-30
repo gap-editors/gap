@@ -8,16 +8,16 @@ export function TerminalPanel() {
     useTerminalStore();
 
   return (
-    <div className="flex flex-col h-full bg-[#1E1E1E]">
+    <div className="flex flex-col h-full bg-background">
       {/* Tab bar */}
-      <div className="flex items-center h-8 bg-zinc-950 border-b border-border shrink-0">
+      <div className="flex items-center h-8 bg-sidebar border-b border-border shrink-0">
         {sessions.map((session) => (
           <div
             key={session.id}
             className={cn(
               'flex items-center gap-1.5 px-3 h-full cursor-pointer text-xs border-r border-border group',
               session.id === activeSessionId
-                ? 'bg-[#1E1E1E] text-foreground'
+                ? 'bg-background text-foreground'
                 : 'text-muted-foreground hover:bg-accent/30'
             )}
             onClick={() => activateSession(session.id)}
@@ -25,7 +25,7 @@ export function TerminalPanel() {
             <Terminal className="w-3 h-3" />
             <span>{session.name}</span>
             {!session.isConnected && (
-              <span className="w-1.5 h-1.5 rounded-full bg-zinc-600" />
+              <span className="w-1.5 h-1.5 rounded-full bg-muted-foreground/50" />
             )}
             <button
               onClick={(e) => {
@@ -54,7 +54,7 @@ export function TerminalPanel() {
           <p className="text-xs">No terminal sessions</p>
           <button
             onClick={createSession}
-            className="text-xs text-blue-400 hover:text-blue-300 cursor-pointer"
+            className="text-xs text-primary hover:text-primary/80 cursor-pointer"
           >
             Open a terminal
           </button>

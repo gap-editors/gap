@@ -8,7 +8,7 @@ export function TitleBar() {
 
   return (
     <div
-      className="h-10 bg-zinc-950 border-b border-border flex items-center px-3 select-none shrink-0"
+      className="h-10 bg-background border-b border-border flex items-center px-3 select-none shrink-0"
       data-tauri-drag-region
     >
       <div className="flex items-center gap-2" data-tauri-drag-region>

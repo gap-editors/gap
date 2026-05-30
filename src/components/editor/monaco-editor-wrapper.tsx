@@ -6,6 +6,29 @@ import { useLayoutStore } from '@/stores/layout-store';
 import { useSearchStore } from '@/stores/search-store';
 import type { EditorTab } from '@/types/editor';
 
+// Custom hook to get effective theme (resolves 'system' to 'dark' or 'light')
+function useEffectiveTheme() {
+  const themeMode = useSettingsStore((s) => s.settings.theme.themeMode);
+  const [effectiveTheme, setEffectiveTheme] = useState<'dark' | 'light'>('dark');
+
+  useEffect(() => {
+    if (themeMode === 'system') {
+      const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
+      setEffectiveTheme(mediaQuery.matches ? 'dark' : 'light');
+
+      const handler = (e: MediaQueryListEvent) => {
+        setEffectiveTheme(e.matches ? 'dark' : 'light');
+      };
+      mediaQuery.addEventListener('change', handler);
+      return () => mediaQuery.removeEventListener('change', handler);
+    } else {
+      setEffectiveTheme(themeMode);
+    }
+  }, [themeMode]);
+
+  return effectiveTheme;
+}
+
 // Panel index for search panel
 const SEARCH_PANEL_INDEX = 1;
 
@@ -24,6 +47,7 @@ export function MonacoEditorWrapper({ tab }: MonacoEditorWrapperProps) {
   const decorationIdsRef = useRef<string[]>([]);
   const initialLineRef = useRef(tab.cursorLine);
   const [editorReady, setEditorReady] = useState(false);
+  const effectiveTheme = useEffectiveTheme();
 
   // Clear or apply decorations based on active panel and search highlight
   useEffect(() => {
@@ -135,7 +159,7 @@ export function MonacoEditorWrapper({ tab }: MonacoEditorWrapperProps) {
     <Editor
       height="100%"
       language={tab.language || 'plaintext'}
-      theme="vs-dark"
+      theme={effectiveTheme === 'dark' ? 'vs-dark' : 'light'}
       value={tab.content ?? ''}
       onChange={handleChange}
       onMount={handleEditorMount}

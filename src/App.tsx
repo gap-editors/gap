@@ -15,6 +15,7 @@ import { useKeyboardShortcuts } from '@/hooks/use-keyboard-shortcuts';
 import { useAutoSave } from '@/hooks/use-auto-save';
 import { useEditorExplorerSync } from '@/hooks/use-editor-explorer-sync';
 import { useMenuEvents } from '@/hooks/use-menu-events';
+import { useTheme } from '@/hooks/use-theme';
 
 function AppContent() {
   const loadLayout = useLayoutStore((s) => s.loadLayout);
@@ -48,6 +49,7 @@ function AppContent() {
   useAutoSave();
   useEditorExplorerSync();
   useMenuEvents();
+  useTheme();
 
   return (
     <>

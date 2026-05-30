@@ -10,6 +10,10 @@ import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useSettingsStore } from '@/stores/settings-store';
+import { ACCENT_COLOR_PRESETS } from '@/types/settings';
+import { Moon, Sun, Monitor } from 'lucide-react';
+import { cn } from '@/lib/utils';
+import { useEffect, useState } from 'react';
 
 interface SettingsDialogProps {
   open: boolean;
@@ -20,19 +24,9 @@ export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
   const { settings, updateEditorSettings, updateThemeSettings, updateKeyboardSettings } =
     useSettingsStore();
 
-  const accentColors = [
-    { value: 'blue', label: 'Blue' },
-    { value: 'green', label: 'Green' },
-    { value: 'purple', label: 'Purple' },
-    { value: 'orange', label: 'Orange' },
-    { value: 'red', label: 'Red' },
-    { value: 'pink', label: 'Pink' },
-    { value: 'zinc', label: 'Zinc' },
-  ];
-
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[600px] h-[500px] bg-card border-border p-0 gap-0">
+      <DialogContent className="sm:max-w-[620px] h-[540px] bg-card border-border p-0 gap-0">
         <DialogHeader className="px-6 py-4 border-b border-border">
           <DialogTitle>Settings</DialogTitle>
         </DialogHeader>
@@ -41,19 +35,19 @@ export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
           <TabsList className="w-full justify-start rounded-none border-b border-border bg-transparent p-0 h-auto">
             <TabsTrigger
               value="editor"
-              className="rounded-none border-b-2 border-transparent data-[state=active]:border-blue-500 data-[state=active]:bg-transparent px-4 py-2"
+              className="rounded-none border-b-2 border-transparent data-[state=active]:border-primary data-[state=active]:bg-transparent px-4 py-2"
             >
               Editor
             </TabsTrigger>
             <TabsTrigger
               value="theme"
-              className="rounded-none border-b-2 border-transparent data-[state=active]:border-blue-500 data-[state=active]:bg-transparent px-4 py-2"
+              className="rounded-none border-b-2 border-transparent data-[state=active]:border-primary data-[state=active]:bg-transparent px-4 py-2"
             >
               Theme
             </TabsTrigger>
             <TabsTrigger
               value="keyboard"
-              className="rounded-none border-b-2 border-transparent data-[state=active]:border-blue-500 data-[state=active]:bg-transparent px-4 py-2"
+              className="rounded-none border-b-2 border-transparent data-[state=active]:border-primary data-[state=active]:bg-transparent px-4 py-2"
             >
               Keyboard
             </TabsTrigger>
@@ -170,50 +164,76 @@ export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
           </TabsContent>
 
           <TabsContent value="theme" className="flex-1 overflow-y-auto p-6 mt-0">
-            <div className="grid gap-5">
-              <div className="grid gap-2">
-                <Label>Theme Mode</Label>
-                <Select
-                  value={settings.theme.themeMode}
-                  onValueChange={(v) => updateThemeSettings({ themeMode: v as any })}
-                >
-                  <SelectTrigger className="bg-background border-border">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="dark">Dark</SelectItem>
-                    <SelectItem value="light">Light</SelectItem>
-                    <SelectItem value="system">System</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <div className="grid gap-2">
-                <Label>Accent Color</Label>
-                <div className="flex gap-2">
-                  {accentColors.map((color) => (
-                    <button
-                      key={color.value}
-                      onClick={() => updateThemeSettings({ accentColor: color.value })}
-                      className={`w-8 h-8 rounded-full border-2 transition-colors ${
-                        settings.theme.accentColor === color.value
-                          ? 'border-foreground'
-                          : 'border-transparent'
-                      }`}
-                      style={{
-                        backgroundColor: `var(--color-chart-${accentColors.indexOf(color) + 1}, oklch(0.5 0 0))`,
-                      }}
-                      title={color.label}
-                    />
-                  ))}
+            <div className="grid gap-6">
+              {/* Theme Mode — Visual Card Selector */}
+              <div className="grid gap-3">
+                <Label className="text-sm font-medium">Appearance</Label>
+                <div className="grid grid-cols-3 gap-3">
+                  <ThemeModeCard
+                    mode="dark"
+                    icon={<Moon className="w-5 h-5" />}
+                    label="Dark"
+                    description="Always dark"
+                    selected={settings.theme.themeMode === 'dark'}
+                    onClick={() => updateThemeSettings({ themeMode: 'dark' })}
+                  />
+                  <ThemeModeCard
+                    mode="light"
+                    icon={<Sun className="w-5 h-5" />}
+                    label="Light"
+                    description="Always light"
+                    selected={settings.theme.themeMode === 'light'}
+                    onClick={() => updateThemeSettings({ themeMode: 'light' })}
+                  />
+                  <ThemeModeCard
+                    mode="system"
+                    icon={<Monitor className="w-5 h-5" />}
+                    label="System"
+                    description="Follow OS"
+                    selected={settings.theme.themeMode === 'system'}
+                    onClick={() => updateThemeSettings({ themeMode: 'system' })}
+                  />
                 </div>
               </div>
 
-              <SettingSwitch
-                label="Use System Theme"
-                checked={settings.theme.useSystemTheme}
-                onCheckedChange={(v) => updateThemeSettings({ useSystemTheme: v })}
-              />
+              {/* Accent Color Selector */}
+              <div className="grid gap-3">
+                <Label className="text-sm font-medium">Accent Color</Label>
+                <div className="flex flex-wrap gap-3">
+                  {ACCENT_COLOR_PRESETS.map((preset) => {
+                    const isSelected = settings.theme.accentColor.toLowerCase() === preset.name.toLowerCase();
+                    // For Zinc (gray), use 0 chroma to display actual gray
+                    const bgColor = preset.hue === null
+                      ? 'oklch(0.55 0 0)'
+                      : `oklch(0.55 0.16 ${preset.hue})`;
+                    return (
+                      <button
+                        key={preset.name}
+                        onClick={() => updateThemeSettings({ accentColor: preset.name.toLowerCase() })}
+                        className={cn(
+                          'group flex flex-col items-center gap-1.5 transition-all',
+                        )}
+                      >
+                        <div
+                          className={cn(
+                            'w-9 h-9 rounded-full transition-all ring-2 ring-offset-2 ring-offset-card',
+                            isSelected
+                              ? 'ring-primary scale-110'
+                              : 'ring-transparent hover:ring-muted-foreground/30 hover:scale-105'
+                          )}
+                          style={{ backgroundColor: bgColor }}
+                        />
+                        <span className={cn(
+                          'text-xs transition-colors',
+                          isSelected ? 'text-foreground font-medium' : 'text-muted-foreground group-hover:text-foreground'
+                        )}>
+                          {preset.name}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
             </div>
           </TabsContent>
 
@@ -260,6 +280,87 @@ export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
         </Tabs>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** Visual theme mode card with preview */
+function ThemeModeCard({
+  mode,
+  icon,
+  label,
+  description,
+  selected,
+  onClick,
+}: {
+  mode: 'dark' | 'light' | 'system';
+  icon: React.ReactNode;
+  label: string;
+  description: string;
+  selected: boolean;
+  onClick: () => void;
+}) {
+  // Track system preference for live preview updates
+  const [systemPrefersDark, setSystemPrefersDark] = useState(() => {
+    if (typeof window === 'undefined') return true;
+    return window.matchMedia('(prefers-color-scheme: dark)').matches;
+  });
+
+  useEffect(() => {
+    if (mode !== 'system') return;
+
+    const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
+    setSystemPrefersDark(mediaQuery.matches);
+
+    const handler = (e: MediaQueryListEvent) => setSystemPrefersDark(e.matches);
+    mediaQuery.addEventListener('change', handler);
+    return () => mediaQuery.removeEventListener('change', handler);
+  }, [mode]);
+
+  const isDarkPreview = mode === 'dark' || (mode === 'system' && systemPrefersDark);
+
+  return (
+    <button
+      onClick={onClick}
+      className={cn(
+        'flex flex-col items-center gap-2 p-3 rounded-lg border-2 transition-all cursor-pointer',
+        selected
+          ? 'border-primary bg-primary/5'
+          : 'border-border hover:border-muted-foreground/30 hover:bg-accent/50'
+      )}
+    >
+      {/* Mini preview swatch */}
+      <div
+        className={cn(
+          'w-full h-10 rounded-md overflow-hidden flex gap-0.5 p-1',
+          isDarkPreview ? 'bg-[oklch(0.145_0_0)]' : 'bg-[oklch(0.97_0_0)]'
+        )}
+      >
+        {/* Simulated sidebar */}
+        <div className={cn(
+          'w-2.5 rounded-sm',
+          isDarkPreview ? 'bg-[oklch(0.205_0_0)]' : 'bg-[oklch(0.935_0_0)]'
+        )} />
+        {/* Simulated content area */}
+        <div className={cn(
+          'flex-1 rounded-sm flex flex-col gap-0.5 p-0.5',
+          isDarkPreview ? 'bg-[oklch(0.205_0_0)]' : 'bg-[oklch(0.935_0_0)]'
+        )}>
+          <div className={cn(
+            'h-1 rounded-full w-3/4',
+            isDarkPreview ? 'bg-[oklch(0.708_0_0)]' : 'bg-[oklch(0.456_0_0)]'
+          )} />
+          <div className={cn(
+            'h-1 rounded-full w-1/2',
+            isDarkPreview ? 'bg-[oklch(0.408_0_0)]' : 'bg-[oklch(0.756_0_0)]'
+          )} />
+        </div>
+      </div>
+      <div className="flex items-center gap-1.5 text-foreground">
+        {icon}
+        <span className="text-sm font-medium">{label}</span>
+      </div>
+      <span className="text-xs text-muted-foreground">{description}</span>
+    </button>
   );
 }
 

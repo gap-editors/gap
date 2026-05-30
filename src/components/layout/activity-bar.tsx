@@ -12,7 +12,7 @@ export function ActivityBar() {
   const { activePanel, sidebarVisible, togglePanel } = useLayoutStore();
 
   return (
-    <div className="flex flex-col items-center w-12 bg-zinc-950 border-r border-border py-1">
+    <div className="flex flex-col items-center w-12 bg-sidebar border-r border-border py-1">
       {panels.map(({ id, icon: Icon, label }) => (
         <button
           key={id}
@@ -24,7 +24,7 @@ export function ActivityBar() {
           title={label}
         >
           {activePanel === id && sidebarVisible && (
-            <div className="absolute left-0 top-1/2 -translate-y-1/2 w-0.5 h-6 bg-blue-500 rounded-r" />
+            <div className="absolute left-0 top-1/2 -translate-y-1/2 w-0.5 h-6 bg-primary rounded-r" />
           )}
           <Icon className="w-5 h-5" />
         </button>

@@ -1,11 +1,35 @@
-import { useRef, useEffect } from 'react';
+import { useRef, useEffect, useState } from 'react';
 import { Terminal as XTerm } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import { WebLinksAddon } from '@xterm/addon-web-links';
 import '@xterm/xterm/css/xterm.css';
 import { useTerminalStore } from '@/stores/terminal-store';
-import { terminalTheme, defaultTerminalSettings } from '@/types/terminal';
+import { defaultTerminalSettings, getTerminalTheme } from '@/types/terminal';
 import type { TerminalSession } from '@/types/terminal';
+import { useSettingsStore } from '@/stores/settings-store';
+
+// Custom hook to get effective theme
+function useEffectiveTheme() {
+  const themeMode = useSettingsStore((s) => s.settings.theme.themeMode);
+  const [effectiveTheme, setEffectiveTheme] = useState<'dark' | 'light'>('dark');
+
+  useEffect(() => {
+    if (themeMode === 'system') {
+      const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
+      setEffectiveTheme(mediaQuery.matches ? 'dark' : 'light');
+
+      const handler = (e: MediaQueryListEvent) => {
+        setEffectiveTheme(e.matches ? 'dark' : 'light');
+      };
+      mediaQuery.addEventListener('change', handler);
+      return () => mediaQuery.removeEventListener('change', handler);
+    } else {
+      setEffectiveTheme(themeMode);
+    }
+  }, [themeMode]);
+
+  return effectiveTheme;
+}
 
 interface TerminalTabProps {
   session: TerminalSession;
@@ -18,18 +42,19 @@ export function TerminalTab({ session, isActive }: TerminalTabProps) {
   const fitAddonRef = useRef<FitAddon | null>(null);
   const { writeToSession, resizeSession, registerDataCallback, unregisterDataCallback } =
     useTerminalStore();
+  const effectiveTheme = useEffectiveTheme();
 
+  // Initialize terminal
   useEffect(() => {
     if (!terminalRef.current || xtermRef.current) return;
 
     const xterm = new XTerm({
-      theme: terminalTheme,
+      theme: getTerminalTheme(effectiveTheme),
       fontFamily: defaultTerminalSettings.fontFamily,
       fontSize: defaultTerminalSettings.fontSize,
       cursorBlink: defaultTerminalSettings.cursorBlink,
       cursorStyle: defaultTerminalSettings.cursorStyle,
       allowProposedApi: true,
-      // Enable features for programs like btop
       allowTransparency: false,
       scrollback: 10000,
     });
@@ -61,7 +86,6 @@ export function TerminalTab({ session, isActive }: TerminalTabProps) {
     // Register callback for incoming data (binary data as Uint8Array)
     const dataCallback = (data: Uint8Array) => {
       if (xtermRef.current) {
-        // xterm.js can write Uint8Array directly
         xtermRef.current.write(data);
       }
     };
@@ -81,7 +105,14 @@ export function TerminalTab({ session, isActive }: TerminalTabProps) {
       xtermRef.current = null;
       fitAddonRef.current = null;
     };
-  }, [session.shellId, session.id, writeToSession, resizeSession, registerDataCallback, unregisterDataCallback]);
+  }, [session.shellId, session.id, writeToSession, resizeSession, registerDataCallback, unregisterDataCallback, effectiveTheme]);
+
+  // Update terminal theme when effective theme changes
+  useEffect(() => {
+    if (xtermRef.current) {
+      xtermRef.current.options.theme = getTerminalTheme(effectiveTheme);
+    }
+  }, [effectiveTheme]);
 
   // Fit terminal when becoming active
   useEffect(() => {
@@ -121,7 +152,7 @@ export function TerminalTab({ session, isActive }: TerminalTabProps) {
 
   return (
     <div
-      className="h-full w-full bg-[#1E1E1E]"
+      className="h-full w-full bg-background"
       style={{ display: isActive ? 'block' : 'none' }}
       onClick={() => {
         if (xtermRef.current) {

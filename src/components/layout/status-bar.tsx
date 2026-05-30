@@ -9,7 +9,7 @@ export function StatusBar() {
   const activeTab = tabs.find((t) => t.id === activeTabId);
 
   return (
-    <div className="h-6 bg-zinc-950 border-t border-border flex items-center px-3 text-xs text-muted-foreground select-none shrink-0">
+    <div className="h-6 bg-background border-t border-border flex items-center px-3 text-xs text-muted-foreground select-none shrink-0">
       {/* Left: Connection status */}
       <div className="flex items-center gap-3">
         {connectionState?.status === 'connected' && (
@@ -34,7 +34,7 @@ export function StatusBar() {
         )}
         {!connectionState && (
           <span className="flex items-center gap-1.5">
-            <span className="w-1.5 h-1.5 rounded-full bg-zinc-600" />
+            <span className="w-1.5 h-1.5 rounded-full bg-muted-foreground/50" />
             No Connection
           </span>
         )}
@@ -51,7 +51,7 @@ export function StatusBar() {
             </Badge>
           )}
           {activeTab.isModified && (
-            <span className="text-blue-400">Modified</span>
+            <span className="text-primary">Modified</span>
           )}
           {activeTab.isReadOnly && (
             <span className="text-yellow-500">Read Only</span>

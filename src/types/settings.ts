@@ -14,10 +14,27 @@ export interface EditorSettings {
   enableSyntaxHighlighting: boolean;
 }
 
+/** Accent color preset — maps to oklch hue values for dynamic theming */
+export interface AccentColorPreset {
+  name: string;
+  hue: number | null; // null means gray (no chroma)
+}
+
+export const ACCENT_COLOR_PRESETS: AccentColorPreset[] = [
+  { name: 'Blue', hue: 264 },
+  { name: 'Purple', hue: 304 },
+  { name: 'Pink', hue: 330 },
+  { name: 'Red', hue: 22 },
+  { name: 'Orange', hue: 45 },
+  { name: 'Green', hue: 162 },
+  { name: 'Zinc', hue: null },
+];
+
+export type ThemeMode = 'dark' | 'light' | 'system';
+
 export interface ThemeSettings {
-  themeMode: 'dark' | 'light' | 'system';
-  accentColor: string;
-  useSystemTheme: boolean;
+  themeMode: ThemeMode;
+  accentColor: string; // accent color name, e.g. 'blue', 'green', etc.
 }
 
 export interface KeyboardSettings {
@@ -51,7 +68,6 @@ export const defaultEditorSettings: EditorSettings = {
 export const defaultThemeSettings: ThemeSettings = {
   themeMode: 'dark',
   accentColor: 'blue',
-  useSystemTheme: false,
 };
 
 export const defaultKeyboardSettings: KeyboardSettings = {
