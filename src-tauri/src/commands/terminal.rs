@@ -48,6 +48,10 @@ pub async fn start_shell(
     tokio::task::spawn_blocking(move || -> Result<String, AppError> {
         // Create the shell channel
         let channel = ssh.with_session(|session, _sftp| {
+            // 启用 SSH keepalive，每 30 秒发送一次心跳
+            // 这防止服务器因为空闲而断开连接
+            session.set_keepalive(true, 30);
+
             let mut ch = session.channel_session()?;
             ch.request_pty("xterm-256color", None, Some((cols, rows, 0, 0)))?;
             ch.shell()?;
@@ -76,21 +80,55 @@ pub async fn start_shell(
             let mut channel = channel;
             let mut buf = [0u8; 8192];
             let mut running = true;
+            let mut fast_poll_counter = 0;
+            let mut consecutive_errors = 0u32;
+            const MAX_CONSECUTIVE_ERRORS: u32 = 10;
+
+            log::info!("Shell {} started", read_sid);
 
             while running {
-                // Check for pending messages (non-blocking)
+                // 1. 首先检查 session 是否仍然有效
+                {
+                    let guard = ssh_ref.session.lock().unwrap();
+                    if guard.is_none() {
+                        log::info!("Shell {}: Session closed, exiting", read_sid);
+                        let _ = read_app.emit("shell-closed", serde_json::json!({
+                            "shell_id": read_sid,
+                        }));
+                        break;
+                    }
+                }
+
+                // 2. 处理所有已到达的用户输入（非阻塞）
                 while let Ok(msg) = write_rx.try_recv() {
+                    // 获取锁并处理消息
+                    let guard = ssh_ref.session.lock().unwrap();
+                    if guard.is_none() {
+                        log::info!("Shell {}: Session closed during message handling", read_sid);
+                        drop(guard);
+                        let _ = read_app.emit("shell-closed", serde_json::json!({
+                            "shell_id": read_sid,
+                        }));
+                        running = false;
+                        break;
+                    }
+
                     match msg {
                         TerminalMessage::Data(data) => {
                             if let Err(e) = channel.write_all(&data) {
-                                log::debug!("Write error: {:?}", e);
+                                log::warn!("Shell {}: Write error: {:?}", read_sid, e);
                             }
                             let _ = channel.flush();
+                            // 打字时进入高频轮询模式
+                            fast_poll_counter = 50;
                         }
                         TerminalMessage::Resize(cols, rows) => {
-                            let _ = channel.request_pty_size(cols, rows, None, None);
+                            if let Err(e) = channel.request_pty_size(cols, rows, None, None) {
+                                log::warn!("Shell {}: Resize error: {:?}", read_sid, e);
+                            }
                         }
                         TerminalMessage::Close => {
+                            log::info!("Shell {}: Close requested", read_sid);
                             let _ = channel.close();
                             running = false;
                             break;
@@ -102,36 +140,38 @@ pub async fn start_shell(
                     break;
                 }
 
-                // Hold session lock for the entire timeout + read operation
-                // This prevents other operations from being affected by our short timeout
+                // 3. 尝试从 SSH 远端读取数据（非阻塞机制）
                 let read_result = {
                     let guard = ssh_ref.session.lock().unwrap();
                     if let Some(inner) = guard.as_ref() {
-                        // Set short timeout just for this read
-                        inner.session.set_timeout(20);
-
-                        // Read (may block for up to 20ms)
+                        // 设为非阻塞模式
+                        inner.session.set_blocking(false);
                         let result = channel.read(&mut buf);
-
-                        // Reset timeout immediately
-                        inner.session.set_timeout(0);
-
+                        // 切回阻塞模式
+                        inner.session.set_blocking(true);
                         result
                     } else {
-                        break; // Session closed
+                        // Session 已关闭
+                        log::info!("Shell {}: Session closed before read", read_sid);
+                        let _ = read_app.emit("shell-closed", serde_json::json!({
+                            "shell_id": read_sid,
+                        }));
+                        break;
                     }
                 };
 
                 match read_result {
                     Ok(0) => {
-                        // EOF
+                        // EOF - 远端关闭了连接
+                        log::info!("Shell {}: EOF received, remote closed", read_sid);
                         let _ = read_app.emit("shell-closed", serde_json::json!({
                             "shell_id": read_sid,
                         }));
                         break;
                     }
                     Ok(n) => {
-                        // Got data - emit as base64
+                        // 成功读取数据
+                        consecutive_errors = 0; // 重置错误计数
                         let _ = read_app.emit("shell-output", serde_json::json!({
                             "shell_id": read_sid,
                             "data": base64::Engine::encode(
@@ -139,23 +179,96 @@ pub async fn start_shell(
                                 &buf[..n]
                             ),
                         }));
-                    }
-                    Err(ref e) if e.kind() == std::io::ErrorKind::TimedOut
-                               || e.kind() == std::io::ErrorKind::WouldBlock => {
-                        // Timeout - continue to check for writes
+                        // 有输出时保持高频轮询
+                        fast_poll_counter = 50;
                         continue;
                     }
+                    Err(ref e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                        // 无数据可读，这是正常情况
+                        consecutive_errors = 0;
+
+                        // 动态调整等待超时
+                        let timeout = if fast_poll_counter > 0 {
+                            fast_poll_counter -= 1;
+                            1 // 高频模式：1ms
+                        } else {
+                            10 // 空闲模式：10ms
+                        };
+
+                        // 等待用户输入或超时
+                        match write_rx.recv_timeout(std::time::Duration::from_millis(timeout)) {
+                            Ok(msg) => {
+                                // 有用户输入，立即处理
+                                let guard = ssh_ref.session.lock().unwrap();
+                                if guard.is_none() {
+                                    log::info!("Shell {}: Session closed", read_sid);
+                                    let _ = read_app.emit("shell-closed", serde_json::json!({
+                                        "shell_id": read_sid,
+                                    }));
+                                    break;
+                                }
+
+                                match msg {
+                                    TerminalMessage::Data(data) => {
+                                        if let Err(e) = channel.write_all(&data) {
+                                            log::warn!("Shell {}: Write error: {:?}", read_sid, e);
+                                        }
+                                        let _ = channel.flush();
+                                        fast_poll_counter = 50;
+                                    }
+                                    TerminalMessage::Resize(cols, rows) => {
+                                        let _ = channel.request_pty_size(cols, rows, None, None);
+                                    }
+                                    TerminalMessage::Close => {
+                                        log::info!("Shell {}: Close requested", read_sid);
+                                        let _ = channel.close();
+                                        running = false;
+                                    }
+                                }
+                            }
+                            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                                // 超时正常，继续循环
+                            }
+                            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+                                // 发送端已断开
+                                log::info!("Shell {}: Channel disconnected", read_sid);
+                                let _ = read_app.emit("shell-closed", serde_json::json!({
+                                    "shell_id": read_sid,
+                                }));
+                                break;
+                            }
+                        }
+                    }
                     Err(e) => {
-                        log::debug!("Shell read error: {:?}", e);
-                        let _ = read_app.emit("shell-closed", serde_json::json!({
-                            "shell_id": read_sid,
-                        }));
-                        break;
+                        // 其他错误
+                        consecutive_errors += 1;
+                        log::warn!(
+                            "Shell {}: Read error ({} consecutive): {:?}",
+                            read_sid,
+                            consecutive_errors,
+                            e
+                        );
+
+                        // 如果连续错误太多，认为连接已断开
+                        if consecutive_errors >= MAX_CONSECUTIVE_ERRORS {
+                            log::error!(
+                                "Shell {}: Too many consecutive errors, closing",
+                                read_sid
+                            );
+                            let _ = read_app.emit("shell-closed", serde_json::json!({
+                                "shell_id": read_sid,
+                            }));
+                            break;
+                        }
+
+                        // 短暂等待后重试
+                        std::thread::sleep(std::time::Duration::from_millis(50));
                     }
                 }
             }
 
-            // Cleanup
+            // 清理
+            log::info!("Shell {}: Cleaning up", read_sid);
             if let Ok(mut shells) = read_manager.shells.write() {
                 shells.remove(&read_sid);
             }
