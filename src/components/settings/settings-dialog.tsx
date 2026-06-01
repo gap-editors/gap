@@ -1,17 +1,28 @@
 import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
+  Dialog as DefaultDialog,
+  DialogContent as DefaultDialogContent,
+  DialogHeader as DefaultDialogHeader,
+  DialogTitle as DefaultDialogTitle,
 } from '@/components/ui/dialog';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Tabs as DefaultTabs, TabsContent as DefaultTabsContent, TabsList as DefaultTabsList, TabsTrigger as DefaultTabsTrigger } from '@/components/ui/tabs';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Switch } from '@/components/ui/switch';
+import { Label as DefaultLabel } from '@/components/ui/label';
+import { Switch as DefaultSwitch } from '@/components/ui/switch';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+
+import {
+  Dialog as DestylerDialog,
+  DialogContent as DestylerDialogContent,
+  DialogHeader as DestylerDialogHeader,
+  DialogTitle as DestylerDialogTitle,
+} from '@/components/destyler/dialog';
+import { Tabs as DestylerTabs, TabsContent as DestylerTabsContent, TabsList as DestylerTabsList, TabsTrigger as DestylerTabsTrigger } from '@/components/destyler/tabs';
+import { Label as DestylerLabel } from '@/components/destyler/label';
+import { Switch as DestylerSwitch } from '@/components/destyler/switch';
+
 import { useSettingsStore } from '@/stores/settings-store';
 import { ACCENT_COLOR_PRESETS } from '@/types/settings';
-import { Moon, Sun, Monitor } from 'lucide-react';
+import { Moon, Sun, Monitor, Palette, Layers } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useEffect, useState } from 'react';
 
@@ -23,6 +34,22 @@ interface SettingsDialogProps {
 export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
   const { settings, updateEditorSettings, updateThemeSettings, updateKeyboardSettings } =
     useSettingsStore();
+
+  // 根据设置选择组件风格
+  const isDestyler = settings.theme.uiStyle === 'destyler';
+
+  // 动态选择组件 (只对 API 兼容的组件使用切换)
+  const Dialog = isDestyler ? DestylerDialog : DefaultDialog;
+  const DialogContent = isDestyler ? DestylerDialogContent : DefaultDialogContent;
+  const DialogHeader = isDestyler ? DestylerDialogHeader : DefaultDialogHeader;
+  const DialogTitle = isDestyler ? DestylerDialogTitle : DefaultDialogTitle;
+  const Tabs = isDestyler ? DestylerTabs : DefaultTabs;
+  const TabsContent = isDestyler ? DestylerTabsContent : DefaultTabsContent;
+  const TabsList = isDestyler ? DestylerTabsList : DefaultTabsList;
+  const TabsTrigger = isDestyler ? DestylerTabsTrigger : DefaultTabsTrigger;
+  const Label = isDestyler ? DestylerLabel : DefaultLabel;
+  const Switch = isDestyler ? DestylerSwitch : DefaultSwitch;
+  // Select 保持使用默认组件，因为 API 不兼容
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -105,21 +132,29 @@ export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
                   label="Show Line Numbers"
                   checked={settings.editor.showLineNumbers}
                   onCheckedChange={(v) => updateEditorSettings({ showLineNumbers: v })}
+                  Switch={Switch}
+                  Label={Label}
                 />
                 <SettingSwitch
                   label="Word Wrap"
                   checked={settings.editor.wordWrap}
                   onCheckedChange={(v) => updateEditorSettings({ wordWrap: v })}
+                  Switch={Switch}
+                  Label={Label}
                 />
                 <SettingSwitch
                   label="Use Spaces"
                   checked={settings.editor.useSpaces}
                   onCheckedChange={(v) => updateEditorSettings({ useSpaces: v })}
+                  Switch={Switch}
+                  Label={Label}
                 />
                 <SettingSwitch
                   label="Auto Save"
                   checked={settings.editor.autoSave}
                   onCheckedChange={(v) => updateEditorSettings({ autoSave: v })}
+                  Switch={Switch}
+                  Label={Label}
                 />
                 {settings.editor.autoSave && (
                   <div className="flex items-center justify-between pl-4 border-l-2 border-border">
@@ -143,21 +178,29 @@ export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
                   label="Auto Complete Brackets"
                   checked={settings.editor.autoCompleteBrackets}
                   onCheckedChange={(v) => updateEditorSettings({ autoCompleteBrackets: v })}
+                  Switch={Switch}
+                  Label={Label}
                 />
                 <SettingSwitch
                   label="Auto Complete Quotes"
                   checked={settings.editor.autoCompleteQuotes}
                   onCheckedChange={(v) => updateEditorSettings({ autoCompleteQuotes: v })}
+                  Switch={Switch}
+                  Label={Label}
                 />
                 <SettingSwitch
                   label="Auto Indent"
                   checked={settings.editor.autoIndent}
                   onCheckedChange={(v) => updateEditorSettings({ autoIndent: v })}
+                  Switch={Switch}
+                  Label={Label}
                 />
                 <SettingSwitch
                   label="Syntax Highlighting"
                   checked={settings.editor.enableSyntaxHighlighting}
                   onCheckedChange={(v) => updateEditorSettings({ enableSyntaxHighlighting: v })}
+                  Switch={Switch}
+                  Label={Label}
                 />
               </div>
             </div>
@@ -234,6 +277,32 @@ export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
                   })}
                 </div>
               </div>
+
+              {/* UI Style Selector */}
+              <div className="grid gap-3">
+                <Label className="text-sm font-medium">Component Style</Label>
+                <div className="grid grid-cols-2 gap-3">
+                  <UIStyleCard
+                    icon={<Layers className="w-5 h-5" />}
+                    label="Default"
+                    description="Base UI components"
+                    selected={settings.theme.uiStyle === 'default'}
+                    onClick={() => updateThemeSettings({ uiStyle: 'default' })}
+                  />
+                  <UIStyleCard
+                    icon={<Palette className="w-5 h-5" />}
+                    label="Destyler"
+                    description="State machine powered"
+                    selected={settings.theme.uiStyle === 'destyler'}
+                    onClick={() => updateThemeSettings({ uiStyle: 'destyler' })}
+                  />
+                </div>
+                {isDestyler && (
+                  <p className="text-xs text-muted-foreground mt-1">
+                    ✓ Destyler style is active - Dialog, Tabs, Switch, and Label components now use Destyler
+                  </p>
+                )}
+              </div>
             </div>
           </TabsContent>
 
@@ -274,6 +343,8 @@ export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
                 label="Enable Keyboard Shortcuts"
                 checked={settings.keyboard.enableShortcuts}
                 onCheckedChange={(v) => updateKeyboardSettings({ enableShortcuts: v })}
+                Switch={Switch}
+                Label={Label}
               />
             </div>
           </TabsContent>
@@ -364,14 +435,51 @@ function ThemeModeCard({
   );
 }
 
+/** UI Style selection card */
+function UIStyleCard({
+  icon,
+  label,
+  description,
+  selected,
+  onClick,
+}: {
+  icon: React.ReactNode;
+  label: string;
+  description: string;
+  selected: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      onClick={onClick}
+      className={cn(
+        'flex flex-col items-center gap-2 p-4 rounded-lg border-2 transition-all cursor-pointer',
+        selected
+          ? 'border-primary bg-primary/5'
+          : 'border-border hover:border-muted-foreground/30 hover:bg-accent/50'
+      )}
+    >
+      <div className="flex items-center gap-2 text-foreground">
+        {icon}
+        <span className="text-sm font-medium">{label}</span>
+      </div>
+      <span className="text-xs text-muted-foreground">{description}</span>
+    </button>
+  );
+}
+
 function SettingSwitch({
   label,
   checked,
   onCheckedChange,
+  Switch,
+  Label,
 }: {
   label: string;
   checked: boolean;
   onCheckedChange: (v: boolean) => void;
+  Switch: React.FC<any>;
+  Label: React.FC<any>;
 }) {
   return (
     <div className="flex items-center justify-between">

@@ -131,3 +131,7 @@ export type { ToastProviderProps } from './toast'
 // ScrollArea
 export { ScrollArea } from './scroll-area'
 export type { ScrollAreaProps } from './scroll-area'
+
+// FileTree
+export { DestylerFileTree } from './file-tree'
+export type { FileTreeProps } from './file-tree'

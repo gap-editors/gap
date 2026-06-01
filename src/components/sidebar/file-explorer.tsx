@@ -2,8 +2,10 @@ import { RefreshCw, HardDrive, FolderOpen, Folder, FilePlus2, FolderPlus, File, 
 import { useFileExplorerStore } from '@/stores/file-explorer-store';
 import { useConnectionStore } from '@/stores/connection-store';
 import { FileTreeItem } from './file-tree-item';
+import { DestylerFileTree } from '@/components/destyler/file-tree';
 import { useEditorStore } from '@/stores/editor-store';
 import { useFileTransferStore } from '@/stores/file-transfer-store';
+import { useSettingsStore } from '@/stores/settings-store';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import type { FileNode } from '@/types/file';
 import React, { useState, useEffect, useRef } from 'react';
@@ -60,6 +62,7 @@ export function FileExplorer() {
   const connectionState = useConnectionStore((s) => s.connectionState);
   const openRemoteFile = useEditorStore((s) => s.openRemoteFile);
   const uploadViaSftp = useFileTransferStore((s) => s.uploadViaSftp);
+  const isDestyler = useSettingsStore((s) => s.settings.theme.uiStyle === 'destyler');
 
   // Inline creation state
   const [creatingIn, setCreatingIn] = useState<{ parentPath: string; type: 'file' | 'folder' } | null>(null);
@@ -475,6 +478,16 @@ export function FileExplorer() {
                 Open a folder
               </button>
             </div>
+          ) : isDestyler ? (
+            <DestylerFileTree
+              nodes={rootNodes}
+              childrenMap={children}
+              expandedPaths={expandedPaths}
+              selectedPath={selectedPath}
+              onToggleExpand={toggleExpanded}
+              onFileClick={handleFileClick}
+              onSelectPath={selectPath}
+            />
           ) : (
             renderItems()
           )}

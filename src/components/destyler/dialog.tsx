@@ -25,19 +25,31 @@ export interface DialogProps {
   children: React.ReactNode
 }
 
-const Dialog: React.FC<DialogProps> = ({ open = false, onOpenChange, children }) => {
+const Dialog: React.FC<DialogProps> = ({ open: controlledOpen, onOpenChange, children }) => {
   const id = React.useId()
+  // 内部维护 open 状态，与外部同步
+  const [internalOpen, setInternalOpen] = React.useState(controlledOpen ?? false)
+  const open = controlledOpen ?? internalOpen
+
   const [state, send] = useMachine(
     dialog.machine({
       id,
       open,
       onOpenChange: (details) => {
+        setInternalOpen(details.open)
         onOpenChange?.(details.open)
       },
     })
   )
 
   const api = dialog.connect(state, send, normalizeProps)
+
+  // 外部 open 变化时同步到状态机
+  React.useEffect(() => {
+    if (controlledOpen !== undefined && controlledOpen !== api.open) {
+      api.setOpen(controlledOpen)
+    }
+  }, [controlledOpen])
 
   return (
     <DialogContext.Provider value={{ api }}>

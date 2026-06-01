@@ -32,9 +32,13 @@ export const ACCENT_COLOR_PRESETS: AccentColorPreset[] = [
 
 export type ThemeMode = 'dark' | 'light' | 'system';
 
+/** UI Component style preference */
+export type UIStyle = 'default' | 'destyler';
+
 export interface ThemeSettings {
   themeMode: ThemeMode;
   accentColor: string; // accent color name, e.g. 'blue', 'green', etc.
+  uiStyle: UIStyle; // component library style
 }
 
 export interface KeyboardSettings {
@@ -68,6 +72,7 @@ export const defaultEditorSettings: EditorSettings = {
 export const defaultThemeSettings: ThemeSettings = {
   themeMode: 'dark',
   accentColor: 'blue',
+  uiStyle: 'default',
 };
 
 export const defaultKeyboardSettings: KeyboardSettings = {
