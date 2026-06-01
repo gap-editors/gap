@@ -11,6 +11,60 @@ importers:
       '@base-ui/react':
         specifier: ^1.4.1
         version: 1.4.1(@types/react@18.3.28)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      '@destyler/checkbox':
+        specifier: ^0.2.6
+        version: 0.2.6
+      '@destyler/dialog':
+        specifier: ^0.2.6
+        version: 0.2.6
+      '@destyler/file-upload':
+        specifier: ^0.2.6
+        version: 0.2.6
+      '@destyler/label':
+        specifier: ^0.2.6
+        version: 0.2.6
+      '@destyler/menu':
+        specifier: ^0.2.6
+        version: 0.2.6
+      '@destyler/popover':
+        specifier: ^0.2.6
+        version: 0.2.6
+      '@destyler/progress':
+        specifier: ^0.2.6
+        version: 0.2.6
+      '@destyler/radio':
+        specifier: ^0.2.6
+        version: 0.2.6
+      '@destyler/react':
+        specifier: ^0.2.6
+        version: 0.2.6(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      '@destyler/scroll-area':
+        specifier: ^0.2.6
+        version: 0.2.6
+      '@destyler/select':
+        specifier: ^0.2.6
+        version: 0.2.6
+      '@destyler/separator':
+        specifier: ^0.2.6
+        version: 0.2.6
+      '@destyler/slider':
+        specifier: ^0.2.6
+        version: 0.2.6
+      '@destyler/switch':
+        specifier: ^0.2.6
+        version: 0.2.6
+      '@destyler/tabs':
+        specifier: ^0.2.6
+        version: 0.2.6
+      '@destyler/toast':
+        specifier: ^0.2.6
+        version: 0.2.6
+      '@destyler/toggle':
+        specifier: ^0.2.6
+        version: 0.2.6
+      '@destyler/tooltip':
+        specifier: ^0.2.6
+        version: 0.2.6
       '@fontsource-variable/geist':
         specifier: ^5.2.9
         version: 5.2.9
@@ -20,9 +74,18 @@ importers:
       '@tauri-apps/api':
         specifier: ^2
         version: 2.11.0
+      '@tauri-apps/plugin-dialog':
+        specifier: ^2.7.1
+        version: 2.7.1
+      '@tauri-apps/plugin-fs':
+        specifier: ^2.5.1
+        version: 2.5.1
       '@tauri-apps/plugin-opener':
         specifier: ^2
         version: 2.5.4
+      '@tauri-apps/plugin-shell':
+        specifier: ^2.3.5
+        version: 2.3.5
       '@xterm/addon-fit':
         specifier: ^0.11.0
         version: 0.11.0
@@ -93,6 +156,9 @@ importers:
       vite:
         specifier: ^6.0.3
         version: 6.4.2(@types/node@25.8.0)(jiti@2.7.0)(lightningcss@1.32.0)
+      xstate:
+        specifier: ^5.32.0
+        version: 5.32.0
 
 packages:
 
@@ -268,6 +334,120 @@ packages:
       '@types/react':
         optional: true
 
+  '@destyler/anatomy@0.2.6':
+    resolution: {integrity: sha512-YOd6W1kusQe0LZ03VyNc8gQaanVLfv4s1mnbI23uwYsEktDnn3uPW3W/5x3BPmDhlA1rPneEtH1JmQLNSBalXQ==}
+
+  '@destyler/aria-hidden@0.2.6':
+    resolution: {integrity: sha512-y/ZQkDm/jWP/7dHx+K4dvDdWHwkptomKxx/uuu9BsiwX/QUPkOl9ethn72nj7pxJnJ/6oJsL7hsiPBO4H5cfKA==}
+
+  '@destyler/checkbox@0.2.6':
+    resolution: {integrity: sha512-kioG88jUPN32mfo1EPwy8Gs+sfe5vikkwv62n3VeQezto+CkiJK4cXUU7OouyMKBmPW4YSAK1eE0WfQNXzSgDQ==}
+
+  '@destyler/collection@0.2.6':
+    resolution: {integrity: sha512-vdMJHl1DCpIcrPm5GHOyCnCVA51qfrUCs6Y0TfBDJWdifdyC7+Rg0uwXp7tTDkIlV6ET9Qh8dd55zN4WGQ5V+g==}
+
+  '@destyler/dialog@0.2.6':
+    resolution: {integrity: sha512-f7iTMXj2B+PYg6Rr91iY8L0Ypbvxgj/YttW7WiRVNkzWFpa6SbPR5yXXI3zvJKgWeZOPFtV4TYjUu8q10w+OOQ==}
+
+  '@destyler/dismissable@0.2.6':
+    resolution: {integrity: sha512-it8goFjZBmllsSdlDin+iPdQETSd3ek3G+gaLOtxYDK/pkuJEQpzH9JJqOauCTpNd1oeokbFDXbhNqY+VgVhyQ==}
+
+  '@destyler/dom@0.2.6':
+    resolution: {integrity: sha512-QxbDdMJwHWV21W3tZA+jnkphRzJwbPVOqSBXr24WFBfKO4Wxq16BbYpptojwfLhuXVn+Vxm9Ysio1p/dyAil8w==}
+
+  '@destyler/element-rect@0.2.6':
+    resolution: {integrity: sha512-hLn9x1Xz23TlsUCJsA1oIMiGwMVwyF2OZHHa6lRb+lLEBJSqRFb1x87zOUrIxpt9L0iZF5fSzfB5NU7rpHhNDA==}
+
+  '@destyler/file-upload@0.2.6':
+    resolution: {integrity: sha512-pqPYWI+K/mUg+X6sJUCzQvE8Hc/UQ1oe59i6iWX8n0FDvSchvUIOeO18zI+/185TiaMqadi9G9cRL22H1gPeHA==}
+
+  '@destyler/file@0.2.6':
+    resolution: {integrity: sha512-jtepV8Wp9Epej9wN+kuUb5BNN8meLdyaODyXGwbdEksFmPzGs1UolPXouH42thg3D7w8bTLH0bK2yzzXtdmy+g==}
+
+  '@destyler/focus-trap@0.2.6':
+    resolution: {integrity: sha512-ya0zestuf7d5kYnETgkCN5uBMEBJqcXmx98P60OeWYv58t0IhyHWpy6nx6uTmrlZC6+h26wasCizAGT2BIEHIg==}
+
+  '@destyler/focus-visible@0.2.6':
+    resolution: {integrity: sha512-FhshM1HnV9HxXCR9khSmUkX9KBCk3nvzwP4VPHj0mL6zT2ar0u0vIr/OJL/JqxufmQDv0baESsT11SeDSpVmtQ==}
+
+  '@destyler/i18n@0.2.6':
+    resolution: {integrity: sha512-NmSyPyca3TzcYQ/6VFwgrhYHOMZ9Z1RmFt3QGD/6AsdvMSdSbfDzJLgfIyfhNf2ZcPVQS7VVj5Bbxc5nKUMWTA==}
+
+  '@destyler/interact-outside@0.2.6':
+    resolution: {integrity: sha512-3980WkrlDJ7YcbplKqIt7hUsT+/qrBYW6QiEZ/HE3k40wwSx17+m5YlB4Z0I5Kd3rwrKMl+aO5C3rjBFJACGpQ==}
+
+  '@destyler/label@0.2.6':
+    resolution: {integrity: sha512-RvvK6M7VX+95MhAq5kUa7X7orHHTfms5P/xHuZ2lTLs9jYiTsBlGKjJCskb4omkqxEOlf6CH3J1SGaVxJUMEmw==}
+
+  '@destyler/menu@0.2.6':
+    resolution: {integrity: sha512-rZtKKetC9NlN2kQsZByqoLwCZm4CAiKJzOfJ/fEZi2V30h5IP9IeetR+wIS4q14Apf+azbOnhlwvc0wcZa+9vw==}
+
+  '@destyler/popover@0.2.6':
+    resolution: {integrity: sha512-OP+6Q5d3jVAEJao7k4QcFjHTWSsrSIoamQ2XQOGPxnNAtYLW8magXJbqI0Vkt+DbxWTmdzF3tYnsXkEtMgl09g==}
+
+  '@destyler/popper@0.2.6':
+    resolution: {integrity: sha512-AqZikKIuHuxU+Ox35cCz7EMu1fiiAAXR7UAEONs4WIM0lFQt7FsF+yOxZBbdgQ8Hq8BYHjUPww53fUzgb3yWsg==}
+
+  '@destyler/progress@0.2.6':
+    resolution: {integrity: sha512-OlefGLrR33YotqPpreY5A4pFdPBb8w0yh7qw/gYaSfCeCL+7liICo/jhOP4HAby1wEY2FsoXyojwvN3+wj5fLw==}
+
+  '@destyler/radio@0.2.6':
+    resolution: {integrity: sha512-rW6ibzIFnPosWTstTPEereuWczz7rN6aRwjhSqFhz0zRDHqQa32fj+XNrUZ3h7gnRm9t6qxBPKjM7g0Rp/xdwA==}
+
+  '@destyler/react@0.2.6':
+    resolution: {integrity: sha512-fz3D1QEl/QX1/WL9Wi94NkuMFPZsd3aMqqmVIbuHm7mbNAqcLkU7xS4dSXwUiAg7atyNAjW68jcBv6doAQKCmg==}
+    peerDependencies:
+      react: '>=18.0.0'
+      react-dom: '>=18.0.0'
+
+  '@destyler/rect@0.2.6':
+    resolution: {integrity: sha512-pA+FnrUeLOeI4ImeslrrPmhPZSWaAMz4aL8n24nzLsgn9s/MAdcEhXejIu/yQ87s0Lha1+uJoOZN5sI/haIbXA==}
+
+  '@destyler/remove-scroll@0.2.6':
+    resolution: {integrity: sha512-LXKRVkWmpJLFE9y6qtHtilK3qsOFSTCvGR4kffFCJbo5ukdPQ5asLLWuHTbNgsIJEOANDPe6NAOXiZeTy3JuWA==}
+
+  '@destyler/scroll-area@0.2.6':
+    resolution: {integrity: sha512-nfbVT9nQ1DE/0YnGsZdwiJvYrhBI0GYhkoAZsVGQ5JKyXiLJDXmR5IgxyknMtAOPvIq0sEKJrujSj089pob81w==}
+
+  '@destyler/select@0.2.6':
+    resolution: {integrity: sha512-oReEmKcj525YNkZeW0wEGGgwv1eLTIaYbkDx37CPONXWlc5XxT/DAZxMgToMsIff1Io4IQAvPNYQN/b9IIffUw==}
+
+  '@destyler/separator@0.2.6':
+    resolution: {integrity: sha512-uvD28vRmMlBfHVsrBvZuL/JLZ99CPoHsomMo7bcVwi+g8375fTHDtIAsslF9gJeaglGjdv5SeGwH3qtS9J+dfg==}
+
+  '@destyler/size@0.2.6':
+    resolution: {integrity: sha512-RxNm4lOyoigg67/uKMW4bSTBPpwD2Hl7iDSUMiXRMtal0nIjfZBNIqLM/9UcpuGGwcl3bSkcCP3I0i0qW8TDiA==}
+
+  '@destyler/slider@0.2.6':
+    resolution: {integrity: sha512-tuAepQQYlgZfWtLeY+vFCdKBjuz9UhkryDC7l3SuvQZS0QeUUDz0qE/G9XF3valhq7Y2yZ4XvXaDBEcB9qyk/w==}
+
+  '@destyler/store@0.2.6':
+    resolution: {integrity: sha512-Vz5pUT9beTaf+hG6u37bs3uirglsGQkeefu6Jd9czO0+5bL14pwtBluF0WnHVi2vkkjVcWB0A2KR7eSIiLvNQw==}
+
+  '@destyler/switch@0.2.6':
+    resolution: {integrity: sha512-6WGlaixnyNzonbfFzaK2D+/6sZL5i8Ec6/WcYl0J1iLhNGBQUvRYMT1R4kxYpWHDHZx92pdGpsgjO7u13SWhUw==}
+
+  '@destyler/tabs@0.2.6':
+    resolution: {integrity: sha512-2B73coCbEyhB8kyne2fuwMdi+FFrN9l00+Gu9CHlSsmVMy7aY2ifZ6xsj0xobFQF84asB/RCZ+FT+P13BYMrPw==}
+
+  '@destyler/toast@0.2.6':
+    resolution: {integrity: sha512-uU3/Y5zF9OhaVbP8lR3HPLq9tid4rrD9yqXMtxCEDyDYOlBe7k5RP2S3bNlPcHddz7rT8FTERrCsRclXXCdZZg==}
+
+  '@destyler/toggle@0.2.6':
+    resolution: {integrity: sha512-a6eVCYhBTlCOaO7887ECdbBk1Vzfi9od+3KQYgU6amaKbjBZ1PIQRBSZ2JaWjnBamHXk49uYruYtlMnJ6mnypw==}
+
+  '@destyler/tooltip@0.2.6':
+    resolution: {integrity: sha512-/tUN0MVjOqsqR0f8gPUL+VTPDGlBj+kL60mK51u53aLXuRqR4nWGwbsw1X1kNKUMnp0Zz63rOSivWaHWoxJEjA==}
+
+  '@destyler/types@0.2.6':
+    resolution: {integrity: sha512-XUQsu4C2d6ntMLs2gwcx7Ur15oyLXatHraC5XJnyQtm7L3C07RqoOu/4ebhojF6Sk3OQAOat6WMc7J+mFdgZfg==}
+
+  '@destyler/utils@0.2.6':
+    resolution: {integrity: sha512-sENW7C6TvjNCeaZoX0OWlzNDWEakHqNaVX8P+JDlsca8VOJGrb7QRpRgJjYDwJF37Km1SJlo6dwExYNV9qJu4A==}
+
+  '@destyler/xstate@0.2.6':
+    resolution: {integrity: sha512-V7URah28h+W4GhRD+bvJOICC112VtLeC2Eswq0cdGcdcJgLI8/wJxDCrNv7BCKhmsVXprvRGbvAb3TIAqbeJRg==}
+
   '@dotenvx/dotenvx@1.66.0':
     resolution: {integrity: sha512-qlQFhHUjhRDybrinqLAD0MClVZDOrsq80O8eD5iSjz3Qa/4f3Jg7SQrOaSobrRyP1QaWIYLGtGpj2c7H0D8NUw==}
     hasBin: true
@@ -436,6 +616,9 @@ packages:
 
   '@floating-ui/core@1.7.5':
     resolution: {integrity: sha512-1Ih4WTWyw0+lKyFMcBHGbb5U5FtuHJuujoyyr5zTaWS5EYMeT6Jb2AuDeftsCsEuchO+mM2ij5+q9crhydzLhQ==}
+
+  '@floating-ui/dom@1.7.4':
+    resolution: {integrity: sha512-OOchDgh4F2CchOX94cRVqhvy7b3AFb+/rQXyswmzmGakRfkMgoWVjfnLWkRirfLEfuD4ysVW16eXzwt3jHIzKA==}
 
   '@floating-ui/dom@1.7.6':
     resolution: {integrity: sha512-9gZSAI5XM36880PPMm//9dfiEngYoC6Am2izES1FF406YFsjvyBMmeJ2g4SAju3xWwtuynNRFL2s9hgxpLI5SQ==}
@@ -868,8 +1051,17 @@ packages:
     engines: {node: '>= 10'}
     hasBin: true
 
+  '@tauri-apps/plugin-dialog@2.7.1':
+    resolution: {integrity: sha512-OK1UBXYt+ojcmxMktzzuyonYIFta8CmAASpX+CA+DTGK24KlHjhYI6x2iOJ/TjZF4N7/ACK1oFmEOjIY9IhzOQ==}
+
+  '@tauri-apps/plugin-fs@2.5.1':
+    resolution: {integrity: sha512-9Lz+Jopp6QyeEWhlpkMx4R/+P9HgR+AVAI4vOZhlT8Xaymtz8iVI/Ov984/XTqgJz/5gz5NretqPB/XEMS3NhQ==}
+
   '@tauri-apps/plugin-opener@2.5.4':
     resolution: {integrity: sha512-1HnPkb+AmgO29HBazm4uPLKB+r7zzcTBW1d0fyYp1uP+jwtpoiNDGKMMzz58SFp49nOIrxdE3aUJtT57lfO9CQ==}
+
+  '@tauri-apps/plugin-shell@2.3.5':
+    resolution: {integrity: sha512-jewtULhiQ7lI7+owCKAjc8tYLJr92U16bPOeAa472LHJdgaibLP83NcfAF2e+wkEcA53FxKQAZ7byDzs2eeizg==}
 
   '@ts-morph/common@0.27.0':
     resolution: {integrity: sha512-Wf29UqxWDpc+i61k3oIOzcUfQt79PIT9y/MWfAGlrkjg6lBC1hwDECLXPVJAhWjiGbfBCxZd65F/LIZF3+jeJQ==}
@@ -1871,6 +2063,9 @@ packages:
     resolution: {integrity: sha512-llQsMLSUDUPT44jdrU/O37qlnifitDP+ZwrmmZcoSKyLKvtZxpyV0n2/bD/N4tBAAZ/gJEdZU7KMraoK1+XYAg==}
     engines: {node: '>= 0.10'}
 
+  proxy-compare@3.0.1:
+    resolution: {integrity: sha512-V9plBAt3qjMlS1+nC8771KNf6oJ12gExvaxnNzN/9yVRLdTv/lc+oJlnSzrdYDAvBfTStPCoiaCOTmTs0adv7Q==}
+
   qs@6.15.2:
     resolution: {integrity: sha512-Rzq0KEyX/w/tEybncDgdkZrJgVUsUMk3xjh3t5bv3S1HTAtg+uOYt72+ZfwiQwKdysThkTBdL/rTi6HDmX9Ddw==}
     engines: {node: '>=0.6'}
@@ -2242,6 +2437,9 @@ packages:
     resolution: {integrity: sha512-g/eziiSUNBSsdDJtCLB8bdYEUMj4jR7AGeUo96p/3dTafgjHhpF4RiCFPiRILwjQoDXx5MqkBr4fwWtR3Ky4Wg==}
     engines: {node: '>=20'}
 
+  xstate@5.32.0:
+    resolution: {integrity: sha512-zsk73aWGmxn9z34P0kbiod5JwTvdYRW3+IDxITq8sd9+VWwMyW7BUzpplnYy9mIEXa6V8IMDv7Hy4m0mhT5+2Q==}
+
   y18n@5.0.8:
     resolution: {integrity: sha512-0pfFzegeDWJHJIAmTLRP2DwHjdF5s7jo9tuztdQxAhINCdvS+3nGINqPd00AphqJR/0LhANUS6/+7SCb98YOfA==}
     engines: {node: '>=10'}
@@ -2514,6 +2712,246 @@ snapshots:
     optionalDependencies:
       '@types/react': 18.3.28
 
+  '@destyler/anatomy@0.2.6': {}
+
+  '@destyler/aria-hidden@0.2.6': {}
+
+  '@destyler/checkbox@0.2.6':
+    dependencies:
+      '@destyler/anatomy': 0.2.6
+      '@destyler/dom': 0.2.6
+      '@destyler/focus-visible': 0.2.6
+      '@destyler/types': 0.2.6
+      '@destyler/utils': 0.2.6
+      '@destyler/xstate': 0.2.6
+
+  '@destyler/collection@0.2.6':
+    dependencies:
+      '@destyler/utils': 0.2.6
+
+  '@destyler/dialog@0.2.6':
+    dependencies:
+      '@destyler/anatomy': 0.2.6
+      '@destyler/aria-hidden': 0.2.6
+      '@destyler/dismissable': 0.2.6
+      '@destyler/dom': 0.2.6
+      '@destyler/focus-trap': 0.2.6
+      '@destyler/remove-scroll': 0.2.6
+      '@destyler/types': 0.2.6
+      '@destyler/utils': 0.2.6
+      '@destyler/xstate': 0.2.6
+
+  '@destyler/dismissable@0.2.6':
+    dependencies:
+      '@destyler/dom': 0.2.6
+      '@destyler/interact-outside': 0.2.6
+      '@destyler/utils': 0.2.6
+
+  '@destyler/dom@0.2.6':
+    dependencies:
+      '@destyler/types': 0.2.6
+
+  '@destyler/element-rect@0.2.6': {}
+
+  '@destyler/file-upload@0.2.6':
+    dependencies:
+      '@destyler/anatomy': 0.2.6
+      '@destyler/dom': 0.2.6
+      '@destyler/file': 0.2.6
+      '@destyler/i18n': 0.2.6
+      '@destyler/types': 0.2.6
+      '@destyler/utils': 0.2.6
+      '@destyler/xstate': 0.2.6
+
+  '@destyler/file@0.2.6': {}
+
+  '@destyler/focus-trap@0.2.6':
+    dependencies:
+      '@destyler/dom': 0.2.6
+
+  '@destyler/focus-visible@0.2.6':
+    dependencies:
+      '@destyler/dom': 0.2.6
+
+  '@destyler/i18n@0.2.6':
+    dependencies:
+      '@destyler/dom': 0.2.6
+
+  '@destyler/interact-outside@0.2.6':
+    dependencies:
+      '@destyler/dom': 0.2.6
+      '@destyler/utils': 0.2.6
+
+  '@destyler/label@0.2.6':
+    dependencies:
+      '@destyler/anatomy': 0.2.6
+      '@destyler/types': 0.2.6
+      '@destyler/utils': 0.2.6
+      '@destyler/xstate': 0.2.6
+
+  '@destyler/menu@0.2.6':
+    dependencies:
+      '@destyler/anatomy': 0.2.6
+      '@destyler/dismissable': 0.2.6
+      '@destyler/dom': 0.2.6
+      '@destyler/popper': 0.2.6
+      '@destyler/rect': 0.2.6
+      '@destyler/types': 0.2.6
+      '@destyler/utils': 0.2.6
+      '@destyler/xstate': 0.2.6
+
+  '@destyler/popover@0.2.6':
+    dependencies:
+      '@destyler/anatomy': 0.2.6
+      '@destyler/aria-hidden': 0.2.6
+      '@destyler/dismissable': 0.2.6
+      '@destyler/dom': 0.2.6
+      '@destyler/focus-trap': 0.2.6
+      '@destyler/popper': 0.2.6
+      '@destyler/remove-scroll': 0.2.6
+      '@destyler/types': 0.2.6
+      '@destyler/utils': 0.2.6
+      '@destyler/xstate': 0.2.6
+
+  '@destyler/popper@0.2.6':
+    dependencies:
+      '@destyler/dom': 0.2.6
+      '@destyler/utils': 0.2.6
+      '@floating-ui/dom': 1.7.4
+
+  '@destyler/progress@0.2.6':
+    dependencies:
+      '@destyler/anatomy': 0.2.6
+      '@destyler/dom': 0.2.6
+      '@destyler/types': 0.2.6
+      '@destyler/utils': 0.2.6
+      '@destyler/xstate': 0.2.6
+
+  '@destyler/radio@0.2.6':
+    dependencies:
+      '@destyler/anatomy': 0.2.6
+      '@destyler/dom': 0.2.6
+      '@destyler/element-rect': 0.2.6
+      '@destyler/focus-visible': 0.2.6
+      '@destyler/types': 0.2.6
+      '@destyler/utils': 0.2.6
+      '@destyler/xstate': 0.2.6
+
+  '@destyler/react@0.2.6(react-dom@18.3.1(react@18.3.1))(react@18.3.1)':
+    dependencies:
+      '@destyler/store': 0.2.6
+      '@destyler/types': 0.2.6
+      '@destyler/xstate': 0.2.6
+      proxy-compare: 3.0.1
+      react: 18.3.1
+      react-dom: 18.3.1(react@18.3.1)
+
+  '@destyler/rect@0.2.6': {}
+
+  '@destyler/remove-scroll@0.2.6':
+    dependencies:
+      '@destyler/dom': 0.2.6
+
+  '@destyler/scroll-area@0.2.6':
+    dependencies:
+      '@destyler/anatomy': 0.2.6
+      '@destyler/dom': 0.2.6
+      '@destyler/types': 0.2.6
+      '@destyler/utils': 0.2.6
+      '@destyler/xstate': 0.2.6
+
+  '@destyler/select@0.2.6':
+    dependencies:
+      '@destyler/anatomy': 0.2.6
+      '@destyler/collection': 0.2.6
+      '@destyler/dismissable': 0.2.6
+      '@destyler/dom': 0.2.6
+      '@destyler/popper': 0.2.6
+      '@destyler/types': 0.2.6
+      '@destyler/utils': 0.2.6
+      '@destyler/xstate': 0.2.6
+
+  '@destyler/separator@0.2.6':
+    dependencies:
+      '@destyler/anatomy': 0.2.6
+      '@destyler/dom': 0.2.6
+      '@destyler/types': 0.2.6
+      '@destyler/utils': 0.2.6
+      '@destyler/xstate': 0.2.6
+
+  '@destyler/size@0.2.6': {}
+
+  '@destyler/slider@0.2.6':
+    dependencies:
+      '@destyler/anatomy': 0.2.6
+      '@destyler/dom': 0.2.6
+      '@destyler/size': 0.2.6
+      '@destyler/types': 0.2.6
+      '@destyler/utils': 0.2.6
+      '@destyler/xstate': 0.2.6
+
+  '@destyler/store@0.2.6':
+    dependencies:
+      proxy-compare: 3.0.1
+
+  '@destyler/switch@0.2.6':
+    dependencies:
+      '@destyler/anatomy': 0.2.6
+      '@destyler/dom': 0.2.6
+      '@destyler/focus-visible': 0.2.6
+      '@destyler/types': 0.2.6
+      '@destyler/utils': 0.2.6
+      '@destyler/xstate': 0.2.6
+
+  '@destyler/tabs@0.2.6':
+    dependencies:
+      '@destyler/anatomy': 0.2.6
+      '@destyler/dom': 0.2.6
+      '@destyler/element-rect': 0.2.6
+      '@destyler/types': 0.2.6
+      '@destyler/utils': 0.2.6
+      '@destyler/xstate': 0.2.6
+
+  '@destyler/toast@0.2.6':
+    dependencies:
+      '@destyler/anatomy': 0.2.6
+      '@destyler/dismissable': 0.2.6
+      '@destyler/dom': 0.2.6
+      '@destyler/types': 0.2.6
+      '@destyler/utils': 0.2.6
+      '@destyler/xstate': 0.2.6
+
+  '@destyler/toggle@0.2.6':
+    dependencies:
+      '@destyler/anatomy': 0.2.6
+      '@destyler/dom': 0.2.6
+      '@destyler/types': 0.2.6
+      '@destyler/utils': 0.2.6
+      '@destyler/xstate': 0.2.6
+
+  '@destyler/tooltip@0.2.6':
+    dependencies:
+      '@destyler/anatomy': 0.2.6
+      '@destyler/dom': 0.2.6
+      '@destyler/focus-visible': 0.2.6
+      '@destyler/popper': 0.2.6
+      '@destyler/types': 0.2.6
+      '@destyler/utils': 0.2.6
+      '@destyler/xstate': 0.2.6
+
+  '@destyler/types@0.2.6':
+    dependencies:
+      '@destyler/store': 0.2.6
+      '@destyler/utils': 0.2.6
+      csstype: 3.2.3
+
+  '@destyler/utils@0.2.6': {}
+
+  '@destyler/xstate@0.2.6':
+    dependencies:
+      '@destyler/store': 0.2.6
+      '@destyler/utils': 0.2.6
+
   '@dotenvx/dotenvx@1.66.0':
     dependencies:
       commander: 11.1.0
@@ -2611,6 +3049,11 @@ snapshots:
 
   '@floating-ui/core@1.7.5':
     dependencies:
+      '@floating-ui/utils': 0.2.11
+
+  '@floating-ui/dom@1.7.4':
+    dependencies:
+      '@floating-ui/core': 1.7.5
       '@floating-ui/utils': 0.2.11
 
   '@floating-ui/dom@1.7.6':
@@ -2949,7 +3392,19 @@ snapshots:
       '@tauri-apps/cli-win32-ia32-msvc': 2.11.2
       '@tauri-apps/cli-win32-x64-msvc': 2.11.2
 
+  '@tauri-apps/plugin-dialog@2.7.1':
+    dependencies:
+      '@tauri-apps/api': 2.11.0
+
+  '@tauri-apps/plugin-fs@2.5.1':
+    dependencies:
+      '@tauri-apps/api': 2.11.0
+
   '@tauri-apps/plugin-opener@2.5.4':
+    dependencies:
+      '@tauri-apps/api': 2.11.0
+
+  '@tauri-apps/plugin-shell@2.3.5':
     dependencies:
       '@tauri-apps/api': 2.11.0
 
@@ -3881,6 +4336,8 @@ snapshots:
       forwarded: 0.2.0
       ipaddr.js: 1.9.1
 
+  proxy-compare@3.0.1: {}
+
   qs@6.15.2:
     dependencies:
       side-channel: 1.1.0
@@ -4271,6 +4728,8 @@ snapshots:
     dependencies:
       is-wsl: 3.1.1
       powershell-utils: 0.1.0
+
+  xstate@5.32.0: {}
 
   y18n@5.0.8: {}
 
