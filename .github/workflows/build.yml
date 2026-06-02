@@ -32,6 +32,8 @@ jobs:
 
       - name: Setup Rust
         uses: dtolnay/rust-action@stable
+        with:
+          toolchain: stable
 
       - name: Install dependencies (ubuntu)
         if: matrix.platform == 'ubuntu-22.04'
@@ -71,6 +73,8 @@ jobs:
 
       - name: Setup Rust
         uses: dtolnay/rust-action@stable
+        with:
+          toolchain: stable
         with:
           targets: aarch64-linux-android,armv7-linux-androideabi,i686-linux-android,x86_64-linux-android
 
