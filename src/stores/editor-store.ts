@@ -196,7 +196,7 @@ interface EditorStore {
   loadingTabs: Set<string>;
   pendingClose: PendingClose | null;
   autoSaveTimers: Map<string, ReturnType<typeof setTimeout>>;
-  highlightLine: { tabId: string; lineNumber: number } | null;
+  highlightLine: { tabId: string; lineNumber: number; column?: number } | null;
 
   openFile: (filePath: string, fileName: string, content: string, language?: string) => void;
   closeTab: (tabId: string) => void;
@@ -210,13 +210,13 @@ interface EditorStore {
   markTabAsSaved: (tabId: string) => void;
   saveCurrentFile: () => Promise<void>;
   saveTab: (tabId: string) => Promise<void>;
-  openRemoteFile: (filePath: string, fileName: string, lineNumber?: number) => Promise<void>;
+  openRemoteFile: (filePath: string, fileName: string, lineNumber?: number, columnNumber?: number) => Promise<void>;
   cancelLoading: (tabId: string) => void;
   confirmClose: (save: boolean) => Promise<void>;
   cancelPendingClose: () => void;
   setupAutoSave: (tabId: string) => void;
   clearAutoSave: (tabId: string) => void;
-  setHighlightLine: (tabId: string, lineNumber: number) => void;
+  setHighlightLine: (tabId: string, lineNumber: number, column?: number) => void;
   clearHighlightLine: () => void;
   invalidateCache: (filePath: string) => void;
   prefetchFile: (filePath: string) => void;
@@ -230,8 +230,8 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
   autoSaveTimers: new Map(),
   highlightLine: null,
 
-  setHighlightLine: (tabId: string, lineNumber: number) => {
-    set({ highlightLine: { tabId, lineNumber } });
+  setHighlightLine: (tabId: string, lineNumber: number, column?: number) => {
+    set({ highlightLine: { tabId, lineNumber, ...(column !== undefined ? { column } : {}) } });
   },
 
   clearHighlightLine: () => {
@@ -270,15 +270,16 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
     get().setupAutoSave(id);
   },
 
-  openRemoteFile: async (filePath, fileName, lineNumber) => {
+  openRemoteFile: async (filePath, fileName, lineNumber, columnNumber) => {
     const { tabs, loadingTabs } = get();
+    const jumpColumn = columnNumber && columnNumber > 0 ? columnNumber : undefined;
 
     // If file is already open in a tab, just activate it
     const existing = tabs.find((t) => t.filePath === filePath);
     if (existing) {
       set({ activeTabId: existing.id });
       if (lineNumber && lineNumber > 0) {
-        get().setHighlightLine(existing.id, lineNumber);
+        get().setHighlightLine(existing.id, lineNumber, jumpColumn);
       }
       return;
     }
@@ -297,7 +298,7 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
         isLoading: false,
         isReadOnly: false,
         cursorLine: lineNumber ? lineNumber - 1 : 0,
-        cursorColumn: 0,
+        cursorColumn: jumpColumn ? jumpColumn - 1 : 0,
         openedAt: new Date().toISOString(),
         language: cached.language,
       };
@@ -308,7 +309,7 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
       });
 
       if (lineNumber && lineNumber > 0) {
-        get().setHighlightLine(id, lineNumber);
+        get().setHighlightLine(id, lineNumber, jumpColumn);
       }
 
       addRecentFile(filePath, fileName);
@@ -333,7 +334,7 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
       isLoading: true,
       isReadOnly: false,
       cursorLine: lineNumber ? lineNumber - 1 : 0,
-      cursorColumn: 0,
+      cursorColumn: jumpColumn ? jumpColumn - 1 : 0,
       openedAt: new Date().toISOString(),
     };
 
@@ -345,6 +346,10 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
       activeTabId: id,
       loadingTabs: newLoading,
     });
+
+    if (lineNumber && lineNumber > 0) {
+      get().setHighlightLine(id, lineNumber, jumpColumn);
+    }
 
     try {
       // Single optimized backend call instead of 3 sequential calls

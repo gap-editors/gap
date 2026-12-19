@@ -65,6 +65,74 @@ export interface DefinitionTarget {
   character: number;
 }
 
+const MAX_DEFINITION_TARGETS = 50;
+const MAX_DIAGNOSTICS_PER_FILE = 2000;
+const MAX_DIAGNOSTIC_MESSAGE_LENGTH = 4000;
+
+function finiteNonNegativeInt(value: unknown): number | null {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return null;
+  return Math.max(0, Math.floor(value));
+}
+
+/** Normalized diagnostics store key (decoded local path for file:// URIs). */
+export function diagnosticKey(uri: string): string {
+  return uri.startsWith('file://') ? fileUriToPath(uri) : uri;
+}
+
+/** Validate/sanitize server-provided diagnostics so malformed data can never break the UI. */
+export function normalizeDiagnostics(input: unknown): LspDiagnostic[] {
+  if (!Array.isArray(input)) return [];
+  const result: LspDiagnostic[] = [];
+  for (const raw of input) {
+    if (result.length >= MAX_DIAGNOSTICS_PER_FILE) break;
+    if (!raw || typeof raw !== 'object') continue;
+    const diagnostic = raw as Record<string, unknown>;
+    const range = diagnostic.range as Record<string, unknown> | undefined;
+    const start = range?.start as Record<string, unknown> | undefined;
+    const end = range?.end as Record<string, unknown> | undefined;
+    const startLine = finiteNonNegativeInt(start?.line);
+    const startCharacter = finiteNonNegativeInt(start?.character);
+    const rawEndLine = finiteNonNegativeInt(end?.line);
+    const rawEndCharacter = finiteNonNegativeInt(end?.character);
+    if (startLine === null || startCharacter === null || rawEndLine === null || rawEndCharacter === null) {
+      continue;
+    }
+    let endLine = rawEndLine;
+    let endCharacter = rawEndCharacter;
+    if (endLine < startLine) {
+      endLine = startLine;
+      endCharacter = startCharacter;
+    } else if (endLine === startLine && endCharacter < startCharacter) {
+      endCharacter = startCharacter;
+    }
+    const rawMessage = typeof diagnostic.message === 'string' ? diagnostic.message : '';
+    if (!rawMessage.trim()) continue;
+    const message =
+      rawMessage.length > MAX_DIAGNOSTIC_MESSAGE_LENGTH
+        ? `${rawMessage.slice(0, MAX_DIAGNOSTIC_MESSAGE_LENGTH)}…`
+        : rawMessage;
+    const rawSeverity = finiteNonNegativeInt(diagnostic.severity);
+    const severity =
+      rawSeverity === 2 || rawSeverity === 3 || rawSeverity === 4 ? rawSeverity : 1;
+    const code =
+      typeof diagnostic.code === 'string' || typeof diagnostic.code === 'number'
+        ? diagnostic.code
+        : undefined;
+    const source = typeof diagnostic.source === 'string' ? diagnostic.source : undefined;
+    result.push({
+      range: {
+        start: { line: startLine, character: startCharacter },
+        end: { line: endLine, character: endCharacter },
+      },
+      severity,
+      code,
+      source,
+      message,
+    });
+  }
+  return result;
+}
+
 export interface LspServerPreset {
   id: string;
   label: string;
@@ -258,25 +326,31 @@ export function normalizeCompletionItems(result: unknown): LspCompletionItem[] {
   return [];
 }
 
-/** Extract jump targets from Location | Location[] | LocationLink[]. */
+/** Extract deduplicated local-file jump targets from Location | Location[] | LocationLink[]. */
 export function extractDefinitionTargets(result: unknown): DefinitionTarget[] {
   const targets: DefinitionTarget[] = [];
+  const seen = new Set<string>();
   const pushLocation = (value: unknown) => {
+    if (targets.length >= MAX_DEFINITION_TARGETS) return;
     if (!value || typeof value !== 'object') return;
     const record = value as Record<string, unknown>;
+    let uri: string | undefined;
+    let range: LspRange | undefined;
     if (typeof record.targetUri === 'string') {
-      const range = (record.targetSelectionRange ?? record.targetRange) as LspRange | undefined;
-      if (range?.start) {
-        targets.push({ uri: record.targetUri, line: range.start.line, character: range.start.character });
-      }
-      return;
+      uri = record.targetUri;
+      range = (record.targetSelectionRange ?? record.targetRange) as LspRange | undefined;
+    } else if (typeof record.uri === 'string') {
+      uri = record.uri;
+      range = record.range as LspRange | undefined;
     }
-    if (typeof record.uri === 'string') {
-      const range = record.range as LspRange | undefined;
-      if (range?.start) {
-        targets.push({ uri: record.uri, line: range.start.line, character: range.start.character });
-      }
-    }
+    if (!uri || !uri.startsWith('file://') || !range?.start) return;
+    const line = finiteNonNegativeInt(range.start.line);
+    const character = finiteNonNegativeInt(range.start.character);
+    if (line === null || character === null) return;
+    const key = `${uri}:${line}:${character}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    targets.push({ uri, line, character });
   };
 
   if (Array.isArray(result)) result.forEach(pushLocation);

@@ -436,6 +436,25 @@
   width: 4px !important;
 }
 
+/* LSP go-to-definition pointer affordance while holding Cmd/Ctrl */
+.gap-lsp-link-hover .monaco-editor .view-lines,
+.gap-lsp-link-hover .monaco-editor .view-lines *,
+.gap-lsp-link-hover .monaco-editor .monaco-mouse-cursor-text {
+  cursor: pointer !important;
+}
+
+.monaco-editor .lsp-definition-link {
+  text-decoration: underline;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+/* Target line highlighted inside the inline definition peek editor */
+.monaco-editor .peek-target-line {
+  background-color: oklch(0.66 var(--accent-chroma) var(--accent-hue) / 16%) !important;
+}
+
 /* xterm.js overrides */
 .xterm {
   padding: 8px 12px;

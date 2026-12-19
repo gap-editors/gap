@@ -7,6 +7,7 @@
 
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};
+use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::{Arc, Mutex};
 
@@ -31,6 +32,94 @@ pub struct LspExitEvent {
 struct LspProcess {
     stdin: Arc<Mutex<ChildStdin>>,
     child: Arc<Mutex<Child>>,
+    /// Temporary directory holding generated fallback compile_flags.txt (clangd only).
+    fallback_dir: Option<PathBuf>,
+}
+
+fn terminate_process(process: LspProcess) {
+    if let Ok(mut child) = process.child.lock() {
+        let _ = child.kill();
+        let _ = child.wait();
+    }
+    if let Some(dir) = process.fallback_dir {
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}
+
+fn is_clangd_command(command: &str) -> bool {
+    let name = Path::new(command)
+        .file_name()
+        .map(|n| n.to_string_lossy().to_ascii_lowercase())
+        .unwrap_or_default();
+    name == "clangd" || name.starts_with("clangd-") || name.starts_with("clangd.")
+}
+
+fn has_existing_compilation_config(root: &Path) -> bool {
+    root.ancestors().any(|dir| {
+        dir.join("compile_commands.json").exists()
+            || dir.join("compile_flags.txt").exists()
+            || dir.join(".clangd").exists()
+    })
+}
+
+/// Fallback flags for C/C++ projects without a compile_commands.json/.clangd.
+/// Adds workspace include/root/src so quoted project headers resolve.
+fn clangd_fallback_flags(root: &Path) -> Option<String> {
+    let root_str = root.to_str()?;
+    if root_str.contains(['\n', '\r']) {
+        return None;
+    }
+    let push_flag = |flags: &mut String, path: &Path| {
+        if let Some(path) = path.to_str() {
+            if !path.contains(['\n', '\r']) {
+                flags.push_str("-I\n");
+                flags.push_str(path);
+                flags.push('\n');
+            }
+        }
+    };
+    let mut flags = String::new();
+    let include = root.join("include");
+    if include.is_dir() {
+        push_flag(&mut flags, &include);
+    }
+    push_flag(&mut flags, root);
+    let src = root.join("src");
+    if src.is_dir() {
+        push_flag(&mut flags, &src);
+    }
+    Some(flags)
+}
+
+fn needs_clangd_fallback(command: &str, args: &[String], cwd: Option<&Path>) -> bool {
+    let Some(root) = cwd else {
+        return false;
+    };
+    if !is_clangd_command(command) || !root.is_dir() {
+        return false;
+    }
+    if args.iter().any(|arg| {
+        arg == "--compile-commands-dir"
+            || arg.starts_with("--compile-commands-dir=")
+            || arg == "--check"
+            || arg.starts_with("--check=")
+    }) {
+        return false;
+    }
+    !has_existing_compilation_config(root)
+}
+
+fn create_clangd_fallback_dir(root: &Path) -> Option<PathBuf> {
+    let flags = clangd_fallback_flags(root)?;
+    let dir = std::env::temp_dir().join(format!("gap-clangd-{}", uuid::Uuid::new_v4()));
+    if std::fs::create_dir(&dir).is_err() {
+        return None;
+    }
+    if std::fs::write(dir.join("compile_flags.txt"), flags).is_err() {
+        let _ = std::fs::remove_dir_all(&dir);
+        return None;
+    }
+    Some(dir)
 }
 
 pub struct LspManager {
@@ -60,35 +149,68 @@ impl LspManager {
             ));
         }
 
+        let cwd_path = cwd
+            .filter(|c| !c.trim().is_empty())
+            .map(|c| crate::local_fs::expand_tilde_path(&c))
+            .filter(|path| path.is_dir());
+
+        let mut final_args = args.to_vec();
+        let fallback_dir = if needs_clangd_fallback(command, &final_args, cwd_path.as_deref()) {
+            cwd_path
+                .as_deref()
+                .and_then(create_clangd_fallback_dir)
+                .map(|dir| {
+                    final_args.push(format!("--compile-commands-dir={}", dir.display()));
+                    dir
+                })
+        } else {
+            None
+        };
+
         let mut cmd = Command::new(command);
-        cmd.args(args)
+        cmd.args(&final_args)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
 
-        if let Some(cwd) = cwd.filter(|c| !c.trim().is_empty()) {
-            let path = crate::local_fs::expand_tilde_path(&cwd);
-            if path.is_dir() {
-                cmd.current_dir(path);
-            }
+        if let Some(path) = &cwd_path {
+            cmd.current_dir(path);
         }
 
-        let mut child = cmd.spawn().map_err(|e| {
-            AppError::Connection(format!(
-                "Failed to start language server '{}': {}",
-                command, e
-            ))
-        })?;
+        let mut child = match cmd.spawn() {
+            Ok(child) => child,
+            Err(e) => {
+                if let Some(dir) = fallback_dir {
+                    let _ = std::fs::remove_dir_all(dir);
+                }
+                return Err(AppError::Connection(format!(
+                    "Failed to start language server '{}': {}",
+                    command, e
+                )));
+            }
+        };
 
-        let stdin = child.stdin.take().ok_or_else(|| {
-            AppError::Connection("Language server stdin unavailable".to_string())
-        })?;
-        let stdout = child.stdout.take().ok_or_else(|| {
-            AppError::Connection("Language server stdout unavailable".to_string())
-        })?;
-        let stderr = child.stderr.take().ok_or_else(|| {
-            AppError::Connection("Language server stderr unavailable".to_string())
-        })?;
+        let fail = |mut child: Child, fallback_dir: Option<PathBuf>, message: &str| -> Result<(), AppError> {
+            let _ = child.kill();
+            let _ = child.wait();
+            if let Some(dir) = fallback_dir {
+                let _ = std::fs::remove_dir_all(dir);
+            }
+            Err(AppError::Connection(message.to_string()))
+        };
+
+        let stdin = match child.stdin.take() {
+            Some(stdin) => stdin,
+            None => return fail(child, fallback_dir, "Language server stdin unavailable"),
+        };
+        let stdout = match child.stdout.take() {
+            Some(stdout) => stdout,
+            None => return fail(child, fallback_dir, "Language server stdout unavailable"),
+        };
+        let stderr = match child.stderr.take() {
+            Some(stderr) => stderr,
+            None => return fail(child, fallback_dir, "Language server stderr unavailable"),
+        };
 
         // stdout reader: Content-Length framed JSON-RPC -> frontend events.
         std::thread::spawn(move || {
@@ -130,12 +252,10 @@ impl LspManager {
             LspProcess {
                 stdin: Arc::new(Mutex::new(stdin)),
                 child: Arc::new(Mutex::new(child)),
+                fallback_dir,
             },
         ) {
-            if let Ok(mut old_child) = old.child.lock() {
-                let _ = old_child.kill();
-                let _ = old_child.wait();
-            }
+            terminate_process(old);
         }
         Ok(())
     }
@@ -169,10 +289,7 @@ impl LspManager {
             .ok()
             .and_then(|mut map| map.remove(id));
         if let Some(process) = process {
-            if let Ok(mut child) = process.child.lock() {
-                let _ = child.kill();
-                let _ = child.wait();
-            }
+            terminate_process(process);
         }
     }
 }
@@ -181,10 +298,7 @@ impl Drop for LspManager {
     fn drop(&mut self) {
         if let Ok(mut processes) = self.processes.lock() {
             for (_, process) in processes.drain() {
-                if let Ok(mut child) = process.child.lock() {
-                    let _ = child.kill();
-                    let _ = child.wait();
-                }
+                terminate_process(process);
             }
         }
     }
@@ -370,5 +484,36 @@ process.stdin.on('end', () => process.exit(0));
         let exited = exit_rx.recv_timeout(Duration::from_secs(4));
         assert!(exited.is_ok(), "lsp exit callback should fire after stop");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn clangd_fallback_flags_cover_workspace_headers() {
+        let root = std::env::temp_dir().join(format!("gap-clangd-test-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(root.join("include")).unwrap();
+        std::fs::create_dir_all(root.join("src")).unwrap();
+
+        let flags = clangd_fallback_flags(&root).expect("fallback flags");
+        assert!(flags.contains(&format!("-I\n{}\n", root.join("include").display())));
+        assert!(flags.contains(&format!("-I\n{}\n", root.join("src").display())));
+        assert!(flags.contains(&format!("-I\n{}\n", root.display())));
+
+        assert!(needs_clangd_fallback("clangd", &[], Some(&root)));
+        assert!(needs_clangd_fallback("/usr/bin/clangd", &[], Some(&root)));
+        assert!(!needs_clangd_fallback("typescript-language-server", &[], Some(&root)));
+        assert!(!needs_clangd_fallback(
+            "clangd",
+            &["--compile-commands-dir=build".to_string()],
+            Some(&root)
+        ));
+
+        std::fs::write(root.join("compile_commands.json"), "[]").unwrap();
+        assert!(!needs_clangd_fallback("clangd", &[], Some(&root)));
+        std::fs::remove_file(root.join("compile_commands.json")).unwrap();
+
+        let fallback = create_clangd_fallback_dir(&root).expect("fallback dir");
+        let written = std::fs::read_to_string(fallback.join("compile_flags.txt")).unwrap();
+        assert_eq!(written, flags);
+        std::fs::remove_dir_all(&fallback).unwrap();
+        std::fs::remove_dir_all(&root).unwrap();
     }
 }

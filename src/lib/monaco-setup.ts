@@ -56,6 +56,18 @@ function installMonacoEnvironment(): void {
 
 installMonacoEnvironment();
 
+// Monaco's Delayer rejects with a CancellationError ("Canceled") when an editor
+// is disposed while a delayed task (e.g. occurrence highlighting) is pending.
+// Those rejections are intentional cancellation signals, not application errors.
+if (typeof window !== 'undefined') {
+  window.addEventListener('unhandledrejection', (event) => {
+    const reason = event.reason as { name?: unknown; message?: unknown } | null | undefined;
+    if (reason && (reason.name === 'Canceled' || reason.message === 'Canceled')) {
+      event.preventDefault();
+    }
+  });
+}
+
 // Load the AMD distribution from our own origin rather than jsDelivr.
 loader.config({ paths: { vs: MONACO_VS_URL } });
 

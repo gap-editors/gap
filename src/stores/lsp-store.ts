@@ -3,7 +3,10 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import {
   LspClient,
+  diagnosticKey,
+  normalizeDiagnostics,
   splitCommandArgs,
+  type LspDiagnostic,
   type LspTransport,
 } from '@/lib/lsp-client';
 import { errorMessage } from '@/lib/utils';
@@ -14,7 +17,12 @@ interface LspState {
   status: LspStatus;
   error: string | null;
   serverLabel: string;
+  /** Latest LSP diagnostics per file, keyed by decoded local path (or raw URI). */
+  diagnostics: Record<string, LspDiagnostic[]>;
 }
+
+/** Stable empty array so selectors do not create a new reference on every render. */
+export const EMPTY_LSP_DIAGNOSTICS: LspDiagnostic[] = [];
 
 export interface LspWorkspaceConfig {
   enabled: boolean;
@@ -28,7 +36,14 @@ export const useLspStore = create<LspState>(() => ({
   status: 'off',
   error: null,
   serverLabel: '',
+  diagnostics: {},
 }));
+
+function clearDiagnostics(): void {
+  if (Object.keys(useLspStore.getState().diagnostics).length > 0) {
+    useLspStore.setState({ diagnostics: {} });
+  }
+}
 
 let activeClient: LspClient | null = null;
 let activeId: string | null = null;
@@ -53,6 +68,7 @@ function disposeActive(): void {
   activeId = null;
   client?.dispose();
   stopBackend(id);
+  clearDiagnostics();
 }
 
 function createTransport(id: string): { transport: LspTransport; ready: Promise<void> } {
@@ -120,7 +136,9 @@ export async function syncLsp(config: LspWorkspaceConfig, force = false): Promis
       sequence++;
       disposeActive();
       activeSignature = 'off';
-      useLspStore.setState({ status: 'off', error: null, serverLabel: '' });
+      useLspStore.setState({ status: 'off', error: null, serverLabel: '', diagnostics: {} });
+    } else {
+      clearDiagnostics();
     }
     return;
   }
@@ -140,6 +158,7 @@ export async function syncLsp(config: LspWorkspaceConfig, force = false): Promis
       status: 'unsupported',
       error: 'Open a local folder to use the Language Server.',
       serverLabel: '',
+      diagnostics: {},
     });
     return;
   }
@@ -150,6 +169,7 @@ export async function syncLsp(config: LspWorkspaceConfig, force = false): Promis
       status: 'error',
       error: 'Language server command is empty.',
       serverLabel: '',
+      diagnostics: {},
     });
     return;
   }
@@ -162,9 +182,20 @@ export async function syncLsp(config: LspWorkspaceConfig, force = false): Promis
   let initialized = false;
 
   client.attach(transport);
+  client.onDiagnostics((params) => {
+    if (seq !== sequence || activeClient !== client) return;
+    const key = diagnosticKey(params.uri);
+    const diagnostics = normalizeDiagnostics(params.diagnostics);
+    useLspStore.setState((state) => {
+      const next = { ...state.diagnostics };
+      if (diagnostics.length === 0) delete next[key];
+      else next[key] = diagnostics;
+      return { diagnostics: next };
+    });
+  });
   activeClient = client;
   activeId = id;
-  useLspStore.setState({ status: 'starting', error: null, serverLabel });
+  useLspStore.setState({ status: 'starting', error: null, serverLabel, diagnostics: {} });
 
   try {
     // Make sure listeners are attached before the server can emit anything.
@@ -204,6 +235,7 @@ export async function syncLsp(config: LspWorkspaceConfig, force = false): Promis
         status: 'error',
         error: 'Language server stopped unexpectedly.',
         serverLabel,
+        diagnostics: {},
       });
     });
     useLspStore.setState({ status: 'ready', error: null, serverLabel });
@@ -215,7 +247,12 @@ export async function syncLsp(config: LspWorkspaceConfig, force = false): Promis
       activeId = null;
     }
     stopBackend(id);
-    useLspStore.setState({ status: 'error', error: errorMessage(e), serverLabel });
+    useLspStore.setState({
+      status: 'error',
+      error: errorMessage(e),
+      serverLabel,
+      diagnostics: {},
+    });
   }
 }
 
@@ -230,5 +267,5 @@ export function stopLsp(): void {
   sequence++;
   disposeActive();
   activeSignature = null;
-  useLspStore.setState({ status: 'off', error: null, serverLabel: '' });
+  useLspStore.setState({ status: 'off', error: null, serverLabel: '', diagnostics: {} });
 }
