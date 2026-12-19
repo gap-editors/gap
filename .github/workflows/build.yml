@@ -50,20 +50,24 @@ jobs:
             exit 1
           fi
 
-          # Reuse a published release for this tag; otherwise clean up any old
-          # draft (from a failed/previous run) and create a fresh draft so assets
-          # can never race with leftover uploads.
-          release_id="$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${TAG_NAME}" --jq '.id' 2>/dev/null || true)"
-          if [ -n "$release_id" ]; then
+          # Look at the release list (includes drafts) in one call. Reuse a
+          # published release for this tag; otherwise remove all stale drafts
+          # and create a fresh draft so assets can never race with leftovers.
+          releases_json="$(gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/releases?per_page=100")"
+          published_id="$(jq -r --arg tag "$TAG_NAME" \
+            'add | map(select(.tag_name == $tag and .draft == false)) | .[0].id // empty' <<< "$releases_json")"
+
+          if [ -n "$published_id" ]; then
+            release_id="$published_id"
             echo "Reusing published release $release_id for $TAG_NAME"
           else
-            # Draft releases cannot be fetched by tag, so scan the release list.
-            draft_id="$(gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/releases?per_page=100" \
-              | jq -r --arg tag "$TAG_NAME" 'add | map(select(.tag_name == $tag and .draft == true)) | .[0].id // empty')"
-            if [ -n "$draft_id" ]; then
-              echo "Removing previous draft release $draft_id for a clean rebuild"
+            draft_ids="$(jq -r --arg tag "$TAG_NAME" \
+              'add | map(select(.tag_name == $tag and .draft == true)) | .[].id' <<< "$releases_json")"
+            while IFS= read -r draft_id; do
+              [ -n "$draft_id" ] || continue
+              echo "Removing previous draft release $draft_id"
               gh api -X DELETE "repos/${GITHUB_REPOSITORY}/releases/${draft_id}"
-            fi
+            done <<< "$draft_ids"
 
             body="$(printf 'Desktop release **Gap %s**.\n\n### Downloads\n- **Windows x64**: `.msi` or NSIS `-setup.exe`\n- **Linux x64 / arm64**: `.deb`, `.rpm`, `.AppImage`\n- **macOS arm64 / Intel**: `.dmg` (macOS 11+ Apple Silicon, macOS 10.15+ Intel)\n\n> Builds are unsigned; macOS may require right-click -> Open and Windows may show a SmartScreen prompt.' "$TAG_NAME")"
             release_id="$(gh api -X POST "repos/${GITHUB_REPOSITORY}/releases" \
@@ -76,6 +80,13 @@ jobs:
               --jq '.id')"
             echo "Created draft release $release_id for $TAG_NAME"
           fi
+
+          case "$release_id" in
+            ''|*[!0-9]*)
+              echo "::error::Invalid release id '$release_id'"
+              exit 1
+              ;;
+          esac
 
           echo "release_id=$release_id" >> "$GITHUB_OUTPUT"
 
@@ -181,10 +192,12 @@ jobs:
           RELEASE_ID: ${{ needs.prepare-release.outputs.release_id }}
         run: |
           set -euo pipefail
-          if [ -z "$RELEASE_ID" ]; then
-            echo "::error::No draft release was prepared for this tag"
-            exit 1
-          fi
+          case "$RELEASE_ID" in
+            ''|*[!0-9]*)
+              echo "::error::Invalid release id '$RELEASE_ID' — expected a draft release prepared for this tag"
+              exit 1
+              ;;
+          esac
           release_url="$(gh api -X PATCH "repos/${GITHUB_REPOSITORY}/releases/${RELEASE_ID}" -F draft=false --jq '.html_url')"
           echo "Published release: $release_url"
           echo "### Release published: $release_url" >> "$GITHUB_STEP_SUMMARY"
