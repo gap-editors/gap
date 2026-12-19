@@ -19,6 +19,9 @@ export interface LayoutState {
   panelHeight: number;
   panelVisible: boolean;
   activePanel: number;
+  /** Right-hand Outline panel inside the editor area. */
+  outlineVisible: boolean;
+  outlineWidth: number;
 }
 
 export const defaultLayoutState: LayoutState = {
@@ -31,6 +34,8 @@ export const defaultLayoutState: LayoutState = {
   panelHeight: 200,
   panelVisible: false,
   activePanel: 0,
+  outlineVisible: true,
+  outlineWidth: 270,
 };
 
 export const LayoutConstraints = {
@@ -38,4 +43,6 @@ export const LayoutConstraints = {
   maxSidebarWidth: 600,
   minTerminalHeight: 100,
   maxTerminalHeight: 600,
+  minOutlineWidth: 190,
+  maxOutlineWidth: 420,
 } as const;

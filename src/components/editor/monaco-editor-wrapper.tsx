@@ -6,6 +6,7 @@ import { useLayoutStore } from '@/stores/layout-store';
 import { useSearchStore } from '@/stores/search-store';
 import { configureMonaco } from '@/lib/monaco-setup';
 import { resolveMonacoTheme } from '@/lib/editor-themes';
+import { clearActiveEditor, setActiveEditor } from '@/lib/editor-bridge';
 import type { EditorTab } from '@/types/editor';
 
 // Resolve themeMode to effective dark/light, listening for system changes
@@ -107,9 +108,18 @@ export function MonacoEditorWrapper({ tab }: MonacoEditorWrapperProps) {
     }
   }, [searchHighlight, tab.id, activePanel, editorReady, setSearchHighlight]);
 
+  // Detach the editor bridge when this editor unmounts (e.g. switching tabs).
+  useEffect(() => {
+    return () => {
+      const instance = editorRef.current;
+      if (instance) clearActiveEditor(instance);
+    };
+  }, []);
+
   const handleEditorMount: OnMount = useCallback((editor, monaco) => {
     editorRef.current = editor;
     monacoRef.current = monaco;
+    setActiveEditor(editor);
     setEditorReady(true);
 
     // Scroll to initial line if specified
@@ -202,7 +212,13 @@ export function MonacoEditorWrapper({ tab }: MonacoEditorWrapperProps) {
         snippetSuggestions: 'top',
         tabCompletion: 'on',
         acceptSuggestionOnEnter: 'on',
-        minimap: { enabled: false },
+        minimap: {
+          enabled: settings.showMinimap,
+          side: 'right',
+          showSlider: 'mouseover',
+          renderCharacters: true,
+          maxColumn: 120,
+        },
         scrollBeyondLastLine: false,
         automaticLayout: true,
         readOnly: tab.isReadOnly,

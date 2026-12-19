@@ -12,6 +12,7 @@ export interface EditorSettings {
   autoCompleteQuotes: boolean;
   autoIndent: boolean;
   enableSyntaxHighlighting: boolean;
+  showMinimap: boolean;
 }
 
 /** Accent color preset — maps to oklch hue values for dynamic theming */
@@ -70,6 +71,7 @@ export const defaultEditorSettings: EditorSettings = {
   autoCompleteQuotes: true,
   autoIndent: true,
   enableSyntaxHighlighting: true,
+  showMinimap: true,
 };
 
 export const defaultThemeSettings: ThemeSettings = {

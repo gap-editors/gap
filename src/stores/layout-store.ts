@@ -10,6 +10,9 @@ interface LayoutStore extends LayoutState {
   toggleTerminal: () => void;
   setActivePanel: (panel: number) => void;
   togglePanel: (panel: number) => void;
+  setOutlineWidth: (width: number) => void;
+  setOutlineVisible: (visible: boolean) => void;
+  toggleOutline: () => void;
   loadLayout: () => Promise<void>;
 }
 
@@ -57,6 +60,21 @@ export const useLayoutStore = create<LayoutStore>((set, get) => ({
     } else {
       set({ activePanel: panel, sidebarVisible: true });
     }
+    debouncedSave(get());
+  },
+
+  setOutlineWidth: (width: number) => {
+    set({ outlineWidth: width });
+    debouncedSave(get());
+  },
+
+  setOutlineVisible: (visible: boolean) => {
+    set({ outlineVisible: visible });
+    debouncedSave(get());
+  },
+
+  toggleOutline: () => {
+    set((state) => ({ outlineVisible: !state.outlineVisible }));
     debouncedSave(get());
   },
 

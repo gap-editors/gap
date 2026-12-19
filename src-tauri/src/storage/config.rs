@@ -175,12 +175,17 @@ pub struct LayoutState {
     pub panel_visible: bool,
     #[serde(default)]
     pub active_panel: u32,
+    #[serde(default = "default_true")]
+    pub outline_visible: bool,
+    #[serde(default = "default_outline_width")]
+    pub outline_width: f64,
 }
 
 fn default_sidebar_width() -> f64 { 250.0 }
 fn default_terminal_height() -> f64 { 200.0 }
 fn default_48() -> f64 { 48.0 }
 fn default_200() -> f64 { 200.0 }
+fn default_outline_width() -> f64 { 270.0 }
 fn default_true() -> bool { true }
 
 impl Default for LayoutState {
@@ -195,6 +200,8 @@ impl Default for LayoutState {
             panel_height: 200.0,
             panel_visible: false,
             active_panel: 0,
+            outline_visible: true,
+            outline_width: 270.0,
         }
     }
 }
@@ -228,7 +235,8 @@ impl Default for AppSettings {
                 "autoCompleteBrackets": true,
                 "autoCompleteQuotes": true,
                 "autoIndent": true,
-                "enableSyntaxHighlighting": true
+                "enableSyntaxHighlighting": true,
+                "showMinimap": true
             },
             "theme": {
                 "themeMode": "dark",

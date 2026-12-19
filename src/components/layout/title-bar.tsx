@@ -1,12 +1,12 @@
 import { useConnectionStore } from '@/stores/connection-store';
-import { Terminal, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
+import { Terminal, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen } from 'lucide-react';
 import { useLayoutStore } from '@/stores/layout-store';
-import { modKeyLabel } from '@/lib/utils';
+import { cn, modKeyLabel } from '@/lib/utils';
 
 export function TitleBar() {
   const connectionState = useConnectionStore((s) => s.connectionState);
   const savedConnections = useConnectionStore((s) => s.savedConnections);
-  const { toggleSidebar, toggleTerminal, sidebarVisible } = useLayoutStore();
+  const { toggleSidebar, toggleTerminal, toggleOutline, sidebarVisible, outlineVisible } = useLayoutStore();
 
   const connectionLabel = connectionState
     ? savedConnections.find((c) => c.id === connectionState.connectionId)?.name ?? connectionState.connectionId
@@ -70,6 +70,25 @@ export function TitleBar() {
           aria-label="Toggle Terminal"
         >
           <Terminal className="w-4 h-4" />
+        </button>
+        <span className="mx-0.5 h-4 w-px bg-border/70" aria-hidden="true" />
+        <button
+          onClick={toggleOutline}
+          className={cn(
+            'p-1.5 rounded-md transition-all hover:bg-accent hover:shadow-sm active:scale-95',
+            outlineVisible
+              ? 'bg-accent/70 text-foreground shadow-sm'
+              : 'text-muted-foreground hover:text-foreground'
+          )}
+          title={outlineVisible ? 'Hide Outline' : 'Show Outline'}
+          aria-label={outlineVisible ? 'Hide Outline' : 'Show Outline'}
+          aria-pressed={outlineVisible}
+        >
+          {outlineVisible ? (
+            <PanelRightClose className="w-4 h-4" />
+          ) : (
+            <PanelRightOpen className="w-4 h-4" />
+          )}
         </button>
       </div>
     </div>

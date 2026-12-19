@@ -181,6 +181,12 @@ export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
                   checked={settings.editor.enableSyntaxHighlighting}
                   onCheckedChange={(v) => updateEditorSettings({ enableSyntaxHighlighting: v })}
                 />
+                <SettingSwitch
+                  label="Show Minimap"
+                  description="Render a code overview map on the right edge of the editor"
+                  checked={settings.editor.showMinimap ?? true}
+                  onCheckedChange={(v) => updateEditorSettings({ showMinimap: v })}
+                />
               </div>
             </div>
           </TabsContent>
