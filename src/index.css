@@ -319,6 +319,91 @@
   }
 }
 
+/* ============================================
+   Motion & micro-interactions
+   ============================================ */
+@keyframes gap-panel-left {
+  from {
+    opacity: 0;
+    transform: translateX(-10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes gap-panel-bottom {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes gap-editor-in {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes gap-pulse-soft {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.55;
+  }
+}
+
+/* Fill mode is intentionally omitted so transforms are released after settling. */
+.animate-sidebar-in {
+  animation: gap-panel-left 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.animate-terminal-in {
+  animation: gap-panel-bottom 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.animate-editor-in {
+  animation: gap-editor-in 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.animate-soft-pulse {
+  animation: gap-pulse-soft 1.8s ease-in-out infinite;
+}
+
+@layer utilities {
+  .no-scrollbar {
+    scrollbar-width: none;
+  }
+
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+/* Respect users who prefer less motion. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
 /* Monaco editor overrides — uses theme-aware CSS variables */
 .dark .monaco-editor .margin,
 .dark .monaco-editor,
