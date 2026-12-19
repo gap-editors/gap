@@ -2,21 +2,31 @@ import { useConnectionStore } from '@/stores/connection-store';
 import { useEditorStore } from '@/stores/editor-store';
 import { useSettingsStore } from '@/stores/settings-store';
 import { useLspStore, retryLsp } from '@/stores/lsp-store';
+import { useLayoutStore } from '@/stores/layout-store';
+import { useWorkspaceProblems } from '@/hooks/use-problems';
+import { countProblems } from '@/lib/problems';
 import { Badge } from '@/components/ui/badge';
 import { getLanguageLabel } from '@/lib/languages';
 import { cn } from '@/lib/utils';
-import { Save } from 'lucide-react';
+import { CircleX, Save, TriangleAlert } from 'lucide-react';
+import { useMemo } from 'react';
 
 export function StatusBar() {
   const connectionState = useConnectionStore((s) => s.connectionState);
   const tabs = useEditorStore((s) => s.tabs);
   const activeTabId = useEditorStore((s) => s.activeTabId);
   const saveCurrentFile = useEditorStore((s) => s.saveCurrentFile);
+  const openProblems = useLayoutStore((s) => s.openProblems);
   const lspEnabled = useSettingsStore((s) => s.settings.languageServer.enabled);
   const lspStatus = useLspStore((s) => s.status);
   const lspError = useLspStore((s) => s.error);
   const lspLabel = useLspStore((s) => s.serverLabel);
   const activeTab = tabs.find((t) => t.id === activeTabId);
+  const problems = useWorkspaceProblems();
+  const problemCounts = useMemo(() => countProblems(problems), [problems]);
+  const showProblems =
+    lspEnabled &&
+    (lspStatus === 'ready' || lspStatus === 'starting' || lspStatus === 'error' || problemCounts.total > 0);
 
   const lspTitle =
     lspStatus === 'ready'
@@ -58,6 +68,34 @@ export function StatusBar() {
             <span className="h-1.5 w-1.5 rounded-full bg-muted-foreground/40" />
             No Connection
           </span>
+        )}
+        {showProblems && (
+          <button
+            type="button"
+            onClick={openProblems}
+            aria-label={`Open Problems panel: ${problemCounts.total} problem${problemCounts.total === 1 ? '' : 's'}`}
+            title={`${problemCounts.total} problem${problemCounts.total === 1 ? '' : 's'} (${problemCounts.errors} errors, ${problemCounts.warnings} warnings) · click to open Problems`}
+            className="-ml-1 inline-flex items-center gap-1.5 rounded-md px-1.5 py-0.5 transition-colors hover:bg-accent/50 cursor-pointer"
+          >
+            <span
+              className={cn(
+                'inline-flex items-center gap-1',
+                problemCounts.errors > 0 ? 'text-red-400' : 'text-muted-foreground/60'
+              )}
+            >
+              <CircleX className="h-3 w-3" />
+              <span className="tabular-nums">{problemCounts.errors}</span>
+            </span>
+            <span
+              className={cn(
+                'inline-flex items-center gap-1',
+                problemCounts.warnings > 0 ? 'text-amber-400' : 'text-muted-foreground/60'
+              )}
+            >
+              <TriangleAlert className="h-3 w-3" />
+              <span className="tabular-nums">{problemCounts.warnings}</span>
+            </span>
+          </button>
         )}
       </div>
 

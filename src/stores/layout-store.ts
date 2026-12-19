@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { invoke } from '@tauri-apps/api/core';
-import type { LayoutState } from '@/types/workspace';
+import type { BottomPanelTab, LayoutState } from '@/types/workspace';
 import { defaultLayoutState } from '@/types/workspace';
 
 interface LayoutStore extends LayoutState {
@@ -8,6 +8,8 @@ interface LayoutStore extends LayoutState {
   toggleSidebar: () => void;
   setTerminalHeight: (height: number) => void;
   toggleTerminal: () => void;
+  setBottomPanelTab: (tab: BottomPanelTab) => void;
+  openProblems: () => void;
   setActivePanel: (panel: number) => void;
   togglePanel: (panel: number) => void;
   setOutlineWidth: (width: number) => void;
@@ -23,6 +25,10 @@ function debouncedSave(state: LayoutState) {
   saveTimeout = setTimeout(() => {
     invoke('save_layout', { layout: state }).catch(() => {});
   }, 500);
+}
+
+function normalizeBottomPanelTab(value: unknown): BottomPanelTab {
+  return value === 'problems' ? 'problems' : 'terminal';
 }
 
 export const useLayoutStore = create<LayoutStore>((set, get) => ({
@@ -44,7 +50,24 @@ export const useLayoutStore = create<LayoutStore>((set, get) => ({
   },
 
   toggleTerminal: () => {
-    set((state) => ({ terminalVisible: !state.terminalVisible }));
+    const { terminalVisible, bottomPanelTab } = get();
+    if (!terminalVisible) {
+      set({ terminalVisible: true, bottomPanelTab: 'terminal' });
+    } else if (bottomPanelTab !== 'terminal') {
+      set({ bottomPanelTab: 'terminal' });
+    } else {
+      set({ terminalVisible: false });
+    }
+    debouncedSave(get());
+  },
+
+  setBottomPanelTab: (tab: BottomPanelTab) => {
+    set({ bottomPanelTab: normalizeBottomPanelTab(tab) });
+    debouncedSave(get());
+  },
+
+  openProblems: () => {
+    set({ terminalVisible: true, bottomPanelTab: 'problems' });
     debouncedSave(get());
   },
 
@@ -80,8 +103,11 @@ export const useLayoutStore = create<LayoutStore>((set, get) => ({
 
   loadLayout: async () => {
     try {
-      const layout = await invoke<LayoutState>('load_layout');
-      set(layout);
+      const layout = await invoke<Partial<LayoutState>>('load_layout');
+      set({
+        ...layout,
+        bottomPanelTab: normalizeBottomPanelTab(layout.bottomPanelTab),
+      });
     } catch {
       // Use defaults
     }

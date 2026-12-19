@@ -9,6 +9,8 @@ export interface Workspace {
   createdAt?: string;
 }
 
+export type BottomPanelTab = 'problems' | 'terminal';
+
 export interface LayoutState {
   sidebarWidth: number;
   sidebarVisible: boolean;
@@ -22,6 +24,8 @@ export interface LayoutState {
   /** Right-hand Outline panel inside the editor area. */
   outlineVisible: boolean;
   outlineWidth: number;
+  /** Active tab in the bottom panel (Problems or Terminal). */
+  bottomPanelTab: BottomPanelTab;
 }
 
 export const defaultLayoutState: LayoutState = {
@@ -36,6 +40,7 @@ export const defaultLayoutState: LayoutState = {
   activePanel: 0,
   outlineVisible: true,
   outlineWidth: 270,
+  bottomPanelTab: 'terminal',
 };
 
 export const LayoutConstraints = {

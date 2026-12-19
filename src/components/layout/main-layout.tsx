@@ -6,7 +6,7 @@ import { FileExplorer } from '@/components/sidebar/file-explorer';
 import { ConnectionSidebar } from '@/components/sidebar/connection-sidebar';
 import { SearchPanel } from '@/components/sidebar/search-panel';
 import { EditorArea } from '@/components/editor/editor-area';
-import { TerminalPanel } from '@/components/terminal/terminal-panel';
+import { BottomPanel } from '@/components/layout/bottom-panel';
 import { ConnectionDialog } from '@/components/connection/connection-dialog';
 import { SettingsDialog } from '@/components/settings/settings-dialog';
 import { UploadProgressOverlay } from '@/components/transfer/upload-progress-overlay';
@@ -262,7 +262,7 @@ export function MainLayout() {
                 )}
                 style={{ height: terminalHeight }}
               >
-                <TerminalPanel />
+                <BottomPanel />
               </div>
             </>
           )}

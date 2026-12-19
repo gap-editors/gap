@@ -456,7 +456,11 @@ export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
                 Language servers run on this computer for locally opened folders. Install the server first
                 (for example <span className="font-mono text-muted-foreground">clangd</span> or{' '}
                 <span className="font-mono text-muted-foreground">typescript-language-server</span>).
-                Disabled by default so no diagnostics appear unless you opt in.
+                Disabled by default so no diagnostics appear unless you opt in. Diagnostics from every file
+                are collected in the bottom <span className="text-muted-foreground">Problems</span> tab;
+                for C/C++ projects without a compilation database, clangd automatically gets the workspace{' '}
+                <span className="font-mono text-muted-foreground">include/</span>, root and{' '}
+                <span className="font-mono text-muted-foreground">src/</span> include paths.
               </p>
             </div>
           </TabsContent>

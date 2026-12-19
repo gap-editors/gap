@@ -179,6 +179,9 @@ pub struct LayoutState {
     pub outline_visible: bool,
     #[serde(default = "default_outline_width")]
     pub outline_width: f64,
+    /// Active tab in the bottom panel: "terminal" or "problems".
+    #[serde(default = "default_bottom_panel_tab")]
+    pub bottom_panel_tab: String,
 }
 
 fn default_sidebar_width() -> f64 { 250.0 }
@@ -186,6 +189,7 @@ fn default_terminal_height() -> f64 { 200.0 }
 fn default_48() -> f64 { 48.0 }
 fn default_200() -> f64 { 200.0 }
 fn default_outline_width() -> f64 { 270.0 }
+fn default_bottom_panel_tab() -> String { "terminal".to_string() }
 fn default_true() -> bool { true }
 
 impl Default for LayoutState {
@@ -202,6 +206,7 @@ impl Default for LayoutState {
             active_panel: 0,
             outline_visible: true,
             outline_width: 270.0,
+            bottom_panel_tab: "terminal".to_string(),
         }
     }
 }
