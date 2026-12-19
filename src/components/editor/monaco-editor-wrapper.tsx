@@ -45,6 +45,7 @@ export function MonacoEditorWrapper({ tab }: MonacoEditorWrapperProps) {
   const editorRef = useRef<Parameters<OnMount>[0] | null>(null);
   const monacoRef = useRef<Parameters<OnMount>[1] | null>(null);
   const updateTabContent = useEditorStore((s) => s.updateTabContent);
+  const updateCursorPosition = useEditorStore((s) => s.updateCursorPosition);
   const settings = useSettingsStore((s) => s.settings.editor);
   const activePanel = useLayoutStore((s) => s.activePanel);
   const searchHighlight = useSearchStore((s) => s.searchHighlight);
@@ -135,10 +136,11 @@ export function MonacoEditorWrapper({ tab }: MonacoEditorWrapperProps) {
       }
     }
 
-    editor.onDidChangeCursorPosition(() => {
-      // Could update cursor position in store if needed
+    editor.onDidChangeCursorPosition((e) => {
+      // Monaco positions are 1-based; the store keeps 0-based values.
+      updateCursorPosition(tab.id, e.position.lineNumber - 1, e.position.column - 1);
     });
-  }, [activePanel, setSearchHighlight]);
+  }, [activePanel, setSearchHighlight, tab.id, updateCursorPosition]);
 
   const handleChange = useCallback(
     (value: string | undefined) => {
@@ -181,12 +183,22 @@ export function MonacoEditorWrapper({ tab }: MonacoEditorWrapperProps) {
         scrollBeyondLastLine: false,
         automaticLayout: true,
         readOnly: tab.isReadOnly,
-        renderLineHighlight: 'line',
+        renderLineHighlight: 'all',
         bracketPairColorization: { enabled: true },
-        padding: { top: 8 },
+        guides: { bracketPairs: true, indentation: true },
+        padding: { top: 12, bottom: 12 },
         smoothScrolling: true,
         cursorBlinking: 'smooth',
-        cursorSmoothCaretAnimation: 'off',
+        cursorSmoothCaretAnimation: 'on',
+        fontLigatures: true,
+        overviewRulerBorder: false,
+        hideCursorInOverviewRuler: true,
+        glyphMargin: false,
+        scrollbar: {
+          verticalScrollbarSize: 10,
+          horizontalScrollbarSize: 10,
+          useShadows: false,
+        },
       }}
       loading={
         <div className="flex items-center justify-center h-full text-muted-foreground">

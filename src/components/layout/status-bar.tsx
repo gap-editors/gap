@@ -5,7 +5,9 @@ import { Save } from 'lucide-react';
 
 export function StatusBar() {
   const connectionState = useConnectionStore((s) => s.connectionState);
-  const { tabs, activeTabId, saveCurrentFile } = useEditorStore();
+  const tabs = useEditorStore((s) => s.tabs);
+  const activeTabId = useEditorStore((s) => s.activeTabId);
+  const saveCurrentFile = useEditorStore((s) => s.saveCurrentFile);
   const activeTab = tabs.find((t) => t.id === activeTabId);
 
   return (
@@ -17,7 +19,9 @@ export function StatusBar() {
         {connectionState?.status === 'connected' && (
           <span className="flex items-center gap-1.5 text-emerald-400/90">
             <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 shadow-[0_0_7px_emerald]" />
-            <span className="max-w-72 truncate">{connectionState.currentPath || 'Connected'}</span>
+            <span className="max-w-72 truncate" title={connectionState.currentPath || 'Connected'}>
+              {connectionState.currentPath || 'Connected'}
+            </span>
           </span>
         )}
         {connectionState?.status === 'connecting' && (

@@ -205,6 +205,7 @@ interface EditorStore {
   closeTabsByPath: (filePath: string) => void;
   activateTab: (tabId: string) => void;
   updateTabContent: (tabId: string, content: string) => void;
+  updateCursorPosition: (tabId: string, line: number, column: number) => void;
   markTabAsSaved: (tabId: string) => void;
   saveCurrentFile: () => Promise<void>;
   saveTab: (tabId: string) => Promise<void>;
@@ -566,6 +567,18 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
     }));
   },
 
+  updateCursorPosition: (tabId, line, column) => {
+    set((state) => {
+      const tab = state.tabs.find((t) => t.id === tabId);
+      if (!tab || (tab.cursorLine === line && tab.cursorColumn === column)) return state;
+      return {
+        tabs: state.tabs.map((t) =>
+          t.id === tabId ? { ...t, cursorLine: line, cursorColumn: column } : t
+        ),
+      };
+    });
+  },
+
   markTabAsSaved: (tabId) => {
     set((state) => ({
       tabs: state.tabs.map((t) => {
@@ -578,18 +591,23 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
   saveCurrentFile: async () => {
     const { tabs, activeTabId } = get();
     const tab = tabs.find((t) => t.id === activeTabId);
-    if (!tab || !tab.content) return;
+    // Empty content is valid — only skip placeholder/read-only tabs.
+    if (!tab || tab.isReadOnly || tab.content === undefined) return;
 
-    await invoke('write_file', { path: tab.filePath, content: tab.content });
-    get().markTabAsSaved(tab.id);
-    // Update cache with latest content
-    contentCache.set(tab.filePath, tab.content, tab.language ?? 'plaintext', 0);
+    try {
+      await invoke('write_file', { path: tab.filePath, content: tab.content });
+      get().markTabAsSaved(tab.id);
+      // Update cache with latest content
+      contentCache.set(tab.filePath, tab.content, tab.language ?? 'plaintext', 0);
+    } catch (e) {
+      console.error('Failed to save file:', e);
+    }
   },
 
   saveTab: async (tabId: string) => {
     const { tabs } = get();
     const tab = tabs.find((t) => t.id === tabId);
-    if (!tab || !tab.content) return;
+    if (!tab || tab.isReadOnly || tab.content === undefined) return;
 
     await invoke('write_file', { path: tab.filePath, content: tab.content });
     get().markTabAsSaved(tabId);
@@ -604,9 +622,9 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
     const { tabId, action } = pendingClose;
 
     if (save) {
-      // Save the current tab if it's modified
+      // Save the current tab if it's modified (placeholder/read-only tabs are never written)
       const tab = tabs.find(t => t.id === tabId);
-      if (tab?.isModified && tab.content) {
+      if (tab?.isModified && !tab.isReadOnly && tab.content !== undefined) {
         await invoke('write_file', { path: tab.filePath, content: tab.content });
         get().markTabAsSaved(tabId);
       }
@@ -621,10 +639,12 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
         // Save all modified tabs first if save is true
         if (save) {
           for (const t of tabs) {
-            if (t.id !== tabId && t.isModified && t.content) {
+            if (t.id !== tabId && t.isModified && !t.isReadOnly && t.content !== undefined) {
               try {
                 await invoke('write_file', { path: t.filePath, content: t.content });
-              } catch {}
+              } catch (e) {
+                console.error('Failed to save file before closing:', e);
+              }
             }
           }
         }
@@ -633,10 +653,12 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
     } else if (action === 'closeAll') {
       if (save) {
         for (const t of tabs) {
-          if (t.isModified && t.content) {
+          if (t.isModified && !t.isReadOnly && t.content !== undefined) {
             try {
               await invoke('write_file', { path: t.filePath, content: t.content });
-            } catch {}
+            } catch (e) {
+              console.error('Failed to save file before closing:', e);
+            }
           }
         }
       }
