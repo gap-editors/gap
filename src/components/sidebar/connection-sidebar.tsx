@@ -1,15 +1,18 @@
 import { Plus, Unplug, Trash2, Pencil, X, Loader2, RefreshCw, FolderOpen, Server } from 'lucide-react';
 import { useConnectionStore } from '@/stores/connection-store';
 import { useFileExplorerStore } from '@/stores/file-explorer-store';
+import { isLocalConnection } from '@/types/connection';
 import { cn } from '@/lib/utils';
+import { confirmCloseTabsForWorkspaceSwitch } from '@/lib/workspace-switch';
 import type { ConnectionConfig } from '@/types/connection';
 
 interface ConnectionSidebarProps {
   onNewConnection: () => void;
   onEditConnection: (config: ConnectionConfig) => void;
+  onOpenLocalFolder: () => void;
 }
 
-export function ConnectionSidebar({ onNewConnection, onEditConnection }: ConnectionSidebarProps) {
+export function ConnectionSidebar({ onNewConnection, onEditConnection, onOpenLocalFolder }: ConnectionSidebarProps) {
   const { savedConnections, connectionState, connect, disconnect, cancelConnect, deleteConnection } =
     useConnectionStore();
   const loadDirectory = useFileExplorerStore((s) => s.loadDirectory);
@@ -34,7 +37,7 @@ export function ConnectionSidebar({ onNewConnection, onEditConnection }: Connect
         </button>
       </div>
 
-      <div className="flex-1 overflow-y-auto px-2.5 py-2.5 space-y-1.5">
+      <div className="flex-1 min-h-0 overflow-y-auto px-2.5 py-2.5 space-y-1.5">
         {savedConnections.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-12 px-6 text-center text-muted-foreground">
             <div className="grid h-12 w-12 place-items-center rounded-2xl border border-border/60 bg-secondary/40">
@@ -42,7 +45,7 @@ export function ConnectionSidebar({ onNewConnection, onEditConnection }: Connect
             </div>
             <p className="text-xs font-medium text-foreground/80 mt-3">No saved connections</p>
             <p className="text-[11px] leading-relaxed text-muted-foreground/60 mt-1">
-              Add a server to connect over SSH
+              Add a server to connect over SSH, or open a local folder below
             </p>
             <button
               onClick={onNewConnection}
@@ -53,11 +56,26 @@ export function ConnectionSidebar({ onNewConnection, onEditConnection }: Connect
           </div>
         ) : (
           savedConnections.map((conn) => {
+            const isLocal = isLocalConnection(conn);
             const isActive = connectionState?.connectionId === conn.id;
             const status = isActive ? connectionState?.status : undefined;
             const isConnecting = status === 'connecting';
             const isConnected = status === 'connected';
             const isError = status === 'error';
+            const localFolder = conn.localPath ?? conn.workspacePath ?? conn.defaultPath ?? '';
+            const subtitle = isConnecting
+              ? isLocal
+                ? 'Opening...'
+                : 'Connecting...'
+              : isError
+                ? 'Click to retry'
+                : isConnected
+                  ? isLocal
+                    ? 'Local folder'
+                    : 'Connected'
+                  : isLocal
+                    ? localFolder || 'Local folder'
+                    : `${conn.username}@${conn.host}`;
 
             return (
               <div
@@ -79,13 +97,18 @@ export function ConnectionSidebar({ onNewConnection, onEditConnection }: Connect
                     } catch {}
                   }
 
+                  // Switching to another host/folder closes tabs from the old workspace.
+                  if (connectionState?.connectionId !== conn.id && !confirmCloseTabsForWorkspaceSwitch()) {
+                    return;
+                  }
+
                   connect(conn);
                 }}
                 onContextMenu={(e) => e.preventDefault()}
               >
                 {/* Icon with status badge */}
                 <div className={cn(
-                  'relative flex items-center justify-center w-9 h-9 rounded-xl shrink-0 transition-colors',
+                  'relative flex items-center justify-center w-9 h-9 rounded-[10px] shrink-0 transition-colors',
                   isConnected && 'bg-emerald-500/12 text-emerald-400',
                   isConnecting && 'bg-sky-500/12 text-sky-400',
                   isError && 'bg-red-500/12 text-red-400',
@@ -95,6 +118,8 @@ export function ConnectionSidebar({ onNewConnection, onEditConnection }: Connect
                     <Loader2 className="w-4 h-4 animate-spin" />
                   ) : isError ? (
                     <Unplug className="w-4 h-4" />
+                  ) : isLocal ? (
+                    <FolderOpen className="w-4 h-4" strokeWidth={1.8} />
                   ) : (
                     <Server className="w-4 h-4" strokeWidth={1.8} />
                   )}
@@ -111,16 +136,21 @@ export function ConnectionSidebar({ onNewConnection, onEditConnection }: Connect
                   )}>
                     {conn.name}
                   </div>
-                  <div className="text-[11px] text-muted-foreground truncate mt-0.5">
-                    {isConnecting ? (
-                      <span className="text-sky-400">Connecting...</span>
-                    ) : isError ? (
-                      <span className="text-red-400/80">Click to retry</span>
-                    ) : isConnected ? (
-                      <span className="text-emerald-400/90">Connected</span>
-                    ) : (
-                      `${conn.username}@${conn.host}`
+                  <div
+                    className={cn(
+                      'text-[11px] truncate mt-0.5',
+                      isConnecting
+                        ? 'text-sky-400'
+                        : isError
+                          ? 'text-red-400/80'
+                          : isConnected
+                            ? 'text-emerald-400/90'
+                            : 'text-muted-foreground',
+                      !isLocal && 'font-normal'
                     )}
+                    title={isLocal && !status ? localFolder : undefined}
+                  >
+                    {subtitle}
                   </div>
                   {isConnected && conn.workspacePath && (
                     <button
@@ -200,8 +230,8 @@ export function ConnectionSidebar({ onNewConnection, onEditConnection }: Connect
                           deleteConnection(conn.id);
                         }}
                         className="p-1.5 rounded-md text-muted-foreground hover:text-red-400 hover:bg-red-500/10 active:scale-90 transition-colors"
-                        title="Delete"
-                        aria-label="Delete connection"
+                        title="Remove"
+                        aria-label="Remove connection"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -212,6 +242,18 @@ export function ConnectionSidebar({ onNewConnection, onEditConnection }: Connect
             );
           })
         )}
+      </div>
+
+      {/* Local folder shortcut */}
+      <div className="shrink-0 p-2.5 pt-0">
+        <button
+          type="button"
+          onClick={onOpenLocalFolder}
+          className="flex h-8 w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-border/70 text-[11px] font-medium text-muted-foreground transition-colors hover:border-border hover:bg-accent/40 hover:text-foreground cursor-pointer"
+        >
+          <FolderOpen className="w-3.5 h-3.5" />
+          Open Local Folder
+        </button>
       </div>
     </div>
   );

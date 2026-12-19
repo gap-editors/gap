@@ -1,7 +1,7 @@
 use tauri::{AppHandle, State};
 
 use crate::error::AppError;
-use crate::ssh::client::{ConnectionConfig, ConnectionEvent};
+use crate::ssh::client::{ConnectionConfig, ConnectionEvent, ConnectionKind};
 use crate::AppState;
 
 #[tauri::command]
@@ -37,14 +37,21 @@ pub async fn get_connection_status(
     tokio::task::spawn_blocking(move || {
         let config = ssh.get_config()?;
         match config {
-            Some(cfg) => Ok(ConnectionEvent {
-                connection_id: cfg.id,
-                status: "connected".to_string(),
-                error: None,
-                connected_at: None,
-                disconnected_at: None,
-                current_path: cfg.default_path,
-            }),
+            Some(cfg) => {
+                let current_path = if cfg.kind == ConnectionKind::Local {
+                    cfg.local_path.clone().or(cfg.default_path)
+                } else {
+                    cfg.default_path
+                };
+                Ok(ConnectionEvent {
+                    connection_id: cfg.id,
+                    status: "connected".to_string(),
+                    error: None,
+                    connected_at: None,
+                    disconnected_at: None,
+                    current_path,
+                })
+            }
             None => Ok(ConnectionEvent {
                 connection_id: String::new(),
                 status: "disconnected".to_string(),

@@ -17,6 +17,7 @@ import { useConnectionStore } from '@/stores/connection-store';
 import { useFileExplorerStore } from '@/stores/file-explorer-store';
 import { useFileTransferStore } from '@/stores/file-transfer-store';
 import { defaultLayoutState } from '@/types/workspace';
+import { pickAndOpenLocalFolder } from '@/lib/local-folder';
 import { cn } from '@/lib/utils';
 import type { ConnectionConfig } from '@/types/connection';
 
@@ -56,6 +57,10 @@ export function MainLayout() {
 
   const handleOpenSettings = useCallback(() => {
     setSettingsDialogOpen(true);
+  }, []);
+
+  const handleOpenLocalFolder = useCallback(() => {
+    void pickAndOpenLocalFolder().catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -151,6 +156,11 @@ export function MainLayout() {
 
     if (!connectionState || connectionState.status !== 'connected') return;
 
+    // Uploading local files belongs to SSH connections; local folders are edited in place.
+    const { savedConnections } = useConnectionStore.getState();
+    const active = savedConnections.find((c) => c.id === connectionState.connectionId);
+    if (active?.kind === 'local') return;
+
     const currentPath = useFileExplorerStore.getState().currentPath;
     if (!currentPath) return;
 
@@ -178,6 +188,7 @@ export function MainLayout() {
       <ConnectionSidebar
         onNewConnection={handleNewConnection}
         onEditConnection={handleEditConnection}
+        onOpenLocalFolder={handleOpenLocalFolder}
       />
     );
   };

@@ -24,3 +24,23 @@ export function isMacPlatform() {
 export function modKeyLabel() {
   return isMacPlatform() ? "⌘" : "Ctrl"
 }
+
+/**
+ * Human-readable message for rejected Tauri commands. Tauri serializes errors
+ * as `{ kind, message }` objects, which `String(error)` would flatten to
+ * "[object Object]".
+ */
+export function errorMessage(error: unknown): string {
+  if (typeof error === "string") return error
+  if (error instanceof Error) return error.message
+  if (error && typeof error === "object" && "message" in error) {
+    return String((error as { message: unknown }).message)
+  }
+  try {
+    const json = JSON.stringify(error)
+    if (json && json !== "{}") return json
+  } catch {
+    // fall through
+  }
+  return String(error)
+}

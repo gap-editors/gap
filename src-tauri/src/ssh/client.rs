@@ -12,6 +12,14 @@ use tauri::Emitter;
 
 use crate::error::AppError;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum ConnectionKind {
+    #[default]
+    Ssh,
+    Local,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ConnectionConfig {
@@ -29,6 +37,11 @@ pub struct ConnectionConfig {
     pub connection_timeout: u32,
     pub use_agent: bool,
     pub save_password: bool,
+    /// Defaults to SSH so connections saved by older versions keep working.
+    #[serde(default)]
+    pub kind: ConnectionKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub local_path: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -179,11 +192,111 @@ fn now_timestamp() -> String {
     format!("{}", dur.as_secs())
 }
 
+/// True when the active connection is a local folder (no SSH session).
+pub fn is_local_connection(state: &SSHState) -> Result<bool, AppError> {
+    Ok(matches!(state.get_config()?, Some(c) if c.kind == ConnectionKind::Local))
+}
+
+/// Open a local folder connection: validates the folder, clears any previous
+/// SSH session and reports a connected status so the whole UI switches to
+/// local filesystem commands.
+fn do_connect_local(
+    app: &AppHandle,
+    state: &SSHState,
+    config: &ConnectionConfig,
+) -> Result<(), AppError> {
+    log::info!("Opening local folder connection {}", config.id);
+    state.reset_cancel();
+
+    // Drop any previous SSH session so file commands can never hit a stale server.
+    {
+        let mut guard = state
+            .session
+            .lock()
+            .map_err(|e| AppError::Connection(e.to_string()))?;
+        if let Some(old) = guard.take() {
+            drop(old.sftp);
+            drop(old.session);
+        }
+    }
+
+    emit_status(
+        app,
+        ConnectionEvent {
+            connection_id: config.id.clone(),
+            status: "connecting".to_string(),
+            error: None,
+            connected_at: None,
+            disconnected_at: None,
+            current_path: None,
+        },
+    );
+
+    let raw = config
+        .local_path
+        .clone()
+        .or_else(|| config.default_path.clone())
+        .or_else(|| config.workspace_path.clone())
+        .unwrap_or_else(|| crate::local_fs::ui_path(&crate::local_fs::home_dir()));
+    let root = crate::local_fs::expand_tilde_path(&raw);
+
+    if !root.is_dir() {
+        let msg = format!("Folder not found: {}", raw);
+        emit_status(
+            app,
+            ConnectionEvent {
+                connection_id: config.id.clone(),
+                status: "error".to_string(),
+                error: Some(msg.clone()),
+                connected_at: None,
+                disconnected_at: None,
+                current_path: None,
+            },
+        );
+        return Err(AppError::InvalidPath(msg));
+    }
+
+    let normalized = crate::local_fs::ui_path(&root);
+    let mut stored = config.clone();
+    stored.kind = ConnectionKind::Local;
+    stored.local_path = Some(normalized.clone());
+    stored.default_path = Some(normalized.clone());
+    stored.workspace_path = Some(normalized.clone());
+    if stored.host.is_empty() {
+        stored.host = "localhost".to_string();
+    }
+    {
+        let mut guard = state
+            .config
+            .lock()
+            .map_err(|e| AppError::Connection(e.to_string()))?;
+        *guard = Some(stored);
+    }
+
+    log::info!("Local folder ready: {}", normalized);
+    emit_status(
+        app,
+        ConnectionEvent {
+            connection_id: config.id.clone(),
+            status: "connected".to_string(),
+            error: None,
+            connected_at: Some(now_timestamp()),
+            disconnected_at: None,
+            current_path: Some(normalized),
+        },
+    );
+    Ok(())
+}
+
 pub fn do_connect(
     app: &AppHandle,
     state: &SSHState,
     config: &ConnectionConfig,
 ) -> Result<(), AppError> {
+    if config.kind == ConnectionKind::Local {
+        return do_connect_local(app, state, config);
+    }
+
     log::info!("Starting connection to {}@{}:{}", config.username, config.host, config.ssh_port);
     state.reset_cancel();
 
@@ -421,11 +534,14 @@ pub fn do_disconnect(app: &AppHandle, state: &SSHState) -> Result<(), AppError> 
             drop(old.sftp);
             drop(old.session);
         }
-        let cfg = state
+        let mut cfg = state
             .config
             .lock()
             .map_err(|e| AppError::Connection(e.to_string()))?;
         config_id = cfg.as_ref().map(|c| c.id.clone()).unwrap_or_default();
+        // Forget the active connection so file commands fail with NotConnected
+        // (local connections would otherwise keep serving the old folder).
+        *cfg = None;
     }
 
     emit_status(
@@ -442,4 +558,52 @@ pub fn do_disconnect(app: &AppHandle, state: &SSHState) -> Result<(), AppError> 
 
     state.reset_cancel();
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn legacy_connection_json_defaults_to_ssh() {
+        let json = r#"{"id":"c1","name":"Old","host":"h","port":0,"username":"u","password":null,"privateKeyPath":null,"privateKeyPassphrase":null,"defaultPath":null,"workspacePath":null,"sshPort":22,"connectionTimeout":30000,"useAgent":false,"savePassword":false}"#;
+        let cfg: ConnectionConfig = serde_json::from_str(json).unwrap();
+        assert_eq!(cfg.kind, ConnectionKind::Ssh);
+        assert!(cfg.local_path.is_none());
+    }
+
+    #[test]
+    fn local_connection_roundtrip_and_active_detection() {
+        let cfg = ConnectionConfig {
+            id: "l1".into(),
+            name: "Folder".into(),
+            host: "localhost".into(),
+            port: 0,
+            username: String::new(),
+            password: None,
+            private_key_path: None,
+            private_key_passphrase: None,
+            default_path: Some("/tmp".into()),
+            workspace_path: Some("/tmp".into()),
+            ssh_port: 22,
+            connection_timeout: 30000,
+            use_agent: false,
+            save_password: false,
+            kind: ConnectionKind::Local,
+            local_path: Some("/tmp".into()),
+        };
+        let json = serde_json::to_string(&cfg).unwrap();
+        assert!(json.contains("\"kind\":\"local\""));
+        assert!(json.contains("\"localPath\":\"/tmp\""));
+        let back: ConnectionConfig = serde_json::from_str(&json).unwrap();
+        assert_eq!(back.kind, ConnectionKind::Local);
+
+        let state = SSHState::new();
+        assert!(!is_local_connection(&state).unwrap());
+        *state.config.lock().unwrap() = Some(back);
+        assert!(is_local_connection(&state).unwrap());
+        // do_disconnect clears the config, so a disconnected local session is not active.
+        *state.config.lock().unwrap() = None;
+        assert!(!is_local_connection(&state).unwrap());
+    }
 }

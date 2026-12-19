@@ -4,6 +4,7 @@ import { useConnectionStore } from '@/stores/connection-store';
 import { useFileExplorerStore } from '@/stores/file-explorer-store';
 import { useEditorStore } from '@/stores/editor-store';
 import { useRecentFilesStore } from '@/stores/recent-files-store';
+import { openLocalFolder, pickLocalFolder } from '@/lib/local-folder';
 
 interface MenuDialogState {
   isOpen: boolean;
@@ -32,10 +33,23 @@ export function useMenuEvents() {
     });
 
     const unlistenOpenFolder = listen('menu-open-folder', async () => {
-      if (!connectionState || connectionState.status !== 'connected') {
+      const { connectionState: current, savedConnections: connections } = useConnectionStore.getState();
+      const active = connections.find((c) => c.id === current?.connectionId);
+
+      // For a remote SSH session keep the remote folder browser; otherwise
+      // (no connection or a local folder) use the native local folder picker.
+      if (current?.status === 'connected' && active?.kind !== 'local') {
+        setMenuDialogState?.({ isOpen: true, type: 'open-folder' });
         return;
       }
-      setMenuDialogState?.({ isOpen: true, type: 'open-folder' });
+
+      const folder = await pickLocalFolder();
+      if (!folder) return;
+      try {
+        await openLocalFolder(folder);
+      } catch {
+        // Connection errors are reflected in the connection state / sidebar.
+      }
     });
 
     const unlistenNewFile = listen('menu-new-file', async () => {

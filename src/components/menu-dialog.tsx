@@ -18,7 +18,7 @@ import { useRecentFilesStore } from '@/stores/recent-files-store';
 import { setMenuDialogHandler } from '@/hooks/use-menu-events';
 import type { FileEntry } from '@/types/file';
 import { invoke } from '@tauri-apps/api/core';
-import { cn } from '@/lib/utils';
+import { cn, errorMessage } from '@/lib/utils';
 import {
   Folder,
   FolderOpen,
@@ -61,7 +61,7 @@ function FilePicker({ currentPath, onSelect, onNavigate, showFiles = true, showD
       }));
     } catch (e) {
       setEntries([]);
-      setLoadError(e instanceof Error ? e.message : String(e));
+      setLoadError(errorMessage(e));
     } finally {
       setLoading(false);
     }

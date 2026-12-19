@@ -4,7 +4,7 @@ import { cn } from '@/lib/utils';
 import { TerminalTab } from './terminal-tab';
 
 export function TerminalPanel() {
-  const { sessions, activeSessionId, createSession, closeSession, activateSession } =
+  const { sessions, activeSessionId, error, createSession, closeSession, activateSession } =
     useTerminalStore();
 
   return (
@@ -77,15 +77,21 @@ export function TerminalPanel() {
             <Terminal className="w-4 h-4 opacity-60" strokeWidth={1.65} />
           </div>
           <p className="mt-0.5 text-xs font-medium text-foreground/80">No terminal sessions</p>
-          <p className="text-[11px] leading-relaxed text-muted-foreground/60">
-            Run commands on the server in an interactive shell
-          </p>
-          <button
-            onClick={createSession}
-            className="mt-1 text-[11px] font-medium text-primary hover:text-primary/80 active:scale-95 cursor-pointer"
-          >
-            Open a terminal
-          </button>
+          {error ? (
+            <p className="max-w-[280px] text-[11px] leading-relaxed text-amber-400/90">{error}</p>
+          ) : (
+            <p className="text-[11px] leading-relaxed text-muted-foreground/60">
+              Run commands on the server in an interactive shell
+            </p>
+          )}
+          {!error && (
+            <button
+              onClick={createSession}
+              className="mt-1 text-[11px] font-medium text-primary hover:text-primary/80 active:scale-95 cursor-pointer"
+            >
+              Open a terminal
+            </button>
+          )}
         </div>
       ) : (
         <div className="flex-1 min-h-0">

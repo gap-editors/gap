@@ -3,6 +3,7 @@ import { invoke } from '@tauri-apps/api/core';
 import type { FileEntry, FileNode, FileNodeType } from '@/types/file';
 import { useConnectionStore } from './connection-store';
 import { useRecentFilesStore } from './recent-files-store';
+import { errorMessage } from '@/lib/utils';
 
 function entryToNode(entry: FileEntry): FileNode {
   let type: FileNodeType = 'unknown';
@@ -91,7 +92,7 @@ export const useFileExplorerStore = create<FileExplorerStore>((set, get) => ({
         }
       }
     } catch (e) {
-      set({ isLoading: false, error: String(e) });
+      set({ isLoading: false, error: errorMessage(e) });
     }
   },
 
@@ -121,7 +122,7 @@ export const useFileExplorerStore = create<FileExplorerStore>((set, get) => ({
         isLoading: false,
       });
     } catch (e) {
-      set({ isLoading: false, error: String(e) });
+      set({ isLoading: false, error: errorMessage(e) });
     }
   },
 

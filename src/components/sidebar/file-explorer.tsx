@@ -1,6 +1,8 @@
 import { RefreshCw, HardDrive, FolderOpen, Folder, FilePlus2, FolderPlus, File, AlertTriangle, Loader2 } from 'lucide-react';
 import { useFileExplorerStore } from '@/stores/file-explorer-store';
 import { useConnectionStore } from '@/stores/connection-store';
+import { isLocalConnection } from '@/types/connection';
+import { pickAndOpenLocalFolder } from '@/lib/local-folder';
 import { FileTreeItem } from './file-tree-item';
 import { useEditorStore } from '@/stores/editor-store';
 import { useFileTransferStore } from '@/stores/file-transfer-store';
@@ -59,6 +61,10 @@ export function FileExplorer() {
   const { rootNodes, children, currentPath, isLoading, error, expandedPaths, refresh, createFile, createDirectory, toggleExpanded, selectedPath, selectPath } =
     useFileExplorerStore();
   const connectionState = useConnectionStore((s) => s.connectionState);
+  const savedConnections = useConnectionStore((s) => s.savedConnections);
+  const isLocalActive = isLocalConnection(
+    savedConnections.find((c) => c.id === connectionState?.connectionId)
+  );
   const openRemoteFile = useEditorStore((s) => s.openRemoteFile);
   const uploadViaSftp = useFileTransferStore((s) => s.uploadViaSftp);
 
@@ -190,6 +196,9 @@ export function FileExplorer() {
 
   // Handle files dropped from the local filesystem
   const handleExternalDrop = async (localPaths: string[], targetPath: string) => {
+    // Uploads are an SSH feature; local folders are edited in place.
+    const { connectionState: current, savedConnections: connections } = useConnectionStore.getState();
+    if (isLocalConnection(connections.find((c) => c.id === current?.connectionId))) return;
     try {
       const pathInfos = await invoke<LocalPathInfo[]>('check_local_paths', { paths: localPaths });
 
@@ -469,14 +478,33 @@ export function FileExplorer() {
           <div className="grid h-12 w-12 place-items-center rounded-2xl border border-border/60 bg-secondary/40">
             <HardDrive className="w-5 h-5 opacity-60" strokeWidth={1.6} />
           </div>
-          <p className="text-xs font-medium text-foreground/80">No connection</p>
-          <p className="text-[11px] leading-relaxed text-muted-foreground/60">
-            Connect to a server to browse files
+          <p className="text-xs font-medium text-foreground/80">No folder open</p>
+          <p className="max-w-[200px] text-[11px] leading-relaxed text-muted-foreground/60">
+            Open a folder on this computer, or connect to a server over SSH
+          </p>
+          <button
+            type="button"
+            onClick={() => { void pickAndOpenLocalFolder().catch(() => {}); }}
+            className="mt-1 inline-flex h-8 items-center gap-1.5 rounded-lg bg-primary px-3.5 text-xs font-medium text-primary-foreground shadow-[0_8px_24px_-12px_var(--glow)] transition-all hover:bg-primary/90 active:scale-[0.98] cursor-pointer"
+          >
+            <FolderOpen className="w-3.5 h-3.5" />
+            Open Local Folder
+          </button>
+          <p className="text-[11px] text-muted-foreground/45">
+            or add an SSH server in Connections
           </p>
         </div>
       </div>
     );
   }
+
+  const handleOpenFolderClick = () => {
+    if (isLocalActive) {
+      void pickAndOpenLocalFolder().catch(() => {});
+    } else {
+      void emit('menu-open-folder');
+    }
+  };
 
   return (
     <div className="flex flex-col h-full select-none">
@@ -506,9 +534,9 @@ export function FileExplorer() {
             </>
           )}
           <button
-            onClick={() => emit('menu-open-folder')}
+            onClick={handleOpenFolderClick}
             className="grid h-7 w-7 place-items-center rounded-md text-muted-foreground/80 hover:text-foreground hover:bg-accent active:scale-90 cursor-pointer"
-            title="Open Folder"
+            title={isLocalActive ? 'Open Local Folder' : 'Open Folder'}
             aria-label="Open Folder"
           >
             <FolderOpen className="w-3.5 h-3.5" />
@@ -581,7 +609,7 @@ export function FileExplorer() {
               </p>
               <button
                 type="button"
-                onClick={() => emit('menu-open-folder')}
+                onClick={handleOpenFolderClick}
                 className="text-[11px] font-medium text-primary hover:text-primary/80 cursor-pointer"
               >
                 Open a folder

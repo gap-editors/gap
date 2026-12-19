@@ -1,5 +1,8 @@
 export type ConnectionStatus = 'disconnected' | 'connecting' | 'connected' | 'error' | 'reconnecting';
 
+/** SSH remote server (default) or a folder on this computer. */
+export type ConnectionKind = 'ssh' | 'local';
+
 export interface ConnectionConfig {
   id: string;
   name: string;
@@ -15,6 +18,14 @@ export interface ConnectionConfig {
   connectionTimeout: number;
   useAgent: boolean;
   savePassword: boolean;
+  /** Missing on connections saved by older versions — treat as SSH. */
+  kind?: ConnectionKind;
+  localPath?: string;
+}
+
+/** True when the connection opens a folder on the local machine. */
+export function isLocalConnection(config?: Pick<ConnectionConfig, 'kind'> | null): boolean {
+  return config?.kind === 'local';
 }
 
 export interface ConnectionState {

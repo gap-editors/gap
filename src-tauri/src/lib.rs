@@ -1,5 +1,6 @@
 mod commands;
 mod error;
+mod local_fs;
 mod ssh;
 mod storage;
 
