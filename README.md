@@ -1,25 +1,52 @@
-# Gap — Remote SSH Editor
+# Gap — Remote SSH & Local Editor
 
-A lightweight remote SSH editor built with **Tauri 2**, **React**, **TypeScript** and **Monaco**.
-Browse files, search across a project, edit with syntax highlighting and use an integrated SSH terminal — all from a native desktop app.
+A lightweight desktop code editor built with **Tauri 2**, **React**, **TypeScript** and **Monaco**.
+Open a local folder or connect over SSH to browse files, edit with syntax highlighting, run an integrated terminal, and optionally connect a language server for diagnostics and code navigation.
 
 ## Highlights
 
-- **File explorer** — lazy-loaded tree, drag & drop uploads with conflict handling, inline rename/create, and full keyboard navigation (`↑` `↓` move, `→` `←` expand/collapse, `Enter` open).
-- **Search panel** — debounced project search with highlighted matches, match highlighting in the editor and keyboard navigation (`↑` `↓` `Enter` `Esc`).
-- **Code editor** — bundled Monaco (works offline, no CDN), smooth caret animation, bracket pair guides, live cursor position and resizable panels with persisted sizes.
-- **Language support** — first-class highlighting and snippets for Node.js (JavaScript, TypeScript, JSON, JSX/TSX), C/C++ (`.c` `.h` `.cc` `.cpp` `.cxx` `.hpp` …), CMake, Makefile, Shell, Python, Rust, Go and more. Validation squiggles are intentionally disabled so standalone files stay clean.
-- **Editor themes** — Auto (follows the app theme), **Atom One Dark**, **Atom One Light** and **Dracula**, applied to the editor and terminal.
-- **Terminal & transfers** — xterm.js SSH shell tabs, SCP/SFTP upload/download progress with auto-dismissing notifications.
+- **Local folders & SSH** — open a local folder directly or connect to a remote server; browse, search, edit and manage files through one interface.
+- **File explorer & search** — lazy-loaded tree, drag & drop uploads, inline rename/create, keyboard navigation and debounced project-wide search with highlighted matches.
+- **Code editor** — bundled Monaco (offline, CSP-friendly, no CDN), resizable/persisted panels, Outline panel, toggleable minimap, smooth caret animation and bracket pair guides.
+- **Themes** — Auto (follows the app theme), **Atom One Dark**, **Atom One Light** and **Dracula**, applied to the editor, terminal and UI.
+- **Terminal & transfers** — interactive shell tabs for both local folders (native PTY) and SSH sessions, plus SCP/SFTP upload/download progress with auto-dismissing notifications.
+- **Optional Language Server (LSP)** — disabled by default; runs only for local folders. Presets for `clangd`, `typescript-language-server`, `pyright`, `rust-analyzer`, `gopls` and custom commands.
+  - Diagnostics, hover documentation, completion, `F12` / `⌘`/`Ctrl+Click` go-to-definition with pointer cursor and underline.
+  - **Peek Definition** (`Alt+F12` or multiple targets) opens an inline editor inside the editing area with target chips and read-only preview.
+  - **Problems panel** collects diagnostics from every file, supports click-to-jump and right-click **Copy Problem** / **Copy All Problems**.
+  - `clangd` automatically falls back to workspace `include/`, root and `src/` include paths when no `compile_commands.json`, `compile_flags.txt` or `.clangd` exists.
+- **Syntax highlighting** — JavaScript/TypeScript, JSON, JSX/TSX, C/C++, CMake, Makefile, Shell, Python, Rust, Go and more; standalone validation squiggles stay off unless a language server is enabled.
+
+## Supported platforms
+
+CI builds and verifies all desktop targets natively:
+
+| OS | Architecture | Runner | Rust target |
+| --- | --- | --- | --- |
+| Windows | x64 | `windows-latest` | `x86_64-pc-windows-msvc` |
+| Linux | x64 | `ubuntu-22.04` | `x86_64-unknown-linux-gnu` |
+| Linux | arm64 | `ubuntu-22.04-arm` | `aarch64-unknown-linux-gnu` |
+| macOS | arm64 (Apple Silicon) | `macos-15` | `aarch64-apple-darwin` |
+| macOS | x86_64 (Intel) | `macos-15-intel` | `x86_64-apple-darwin` |
+
+> Desktop only: Android, iOS and 32-bit builds are not supported.
 
 ## Requirements
 
-- **Node.js** 20+ and **pnpm** (`npm install -g pnpm`)
+- **Node.js** 20+ and **pnpm** (CI uses Node 22 and pnpm 12.30.1)
 - **Rust** stable (`rustup`)
 - **macOS**: Xcode Command Line Tools (`xcode-select --install`)
-- **Linux**: `libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf`
+- **Linux** (Ubuntu 22.04 / Debian based):
+  ```bash
+  sudo apt-get update
+  sudo apt-get install -y \
+    libwebkit2gtk-4.1-dev build-essential curl wget file \
+    libxdo-dev libssl-dev libayatana-appindicator3-dev \
+    librsvg2-dev patchelf
+  ```
+- **Windows**: Visual Studio C++ Build Tools and WebView2 runtime
 
-Dependency build scripts are pre-approved in `pnpm-workspace.yaml`, so `pnpm install` runs cleanly without interactive prompts.
+Dependency build scripts are pre-approved in `pnpm-workspace.yaml`, so `pnpm install --frozen-lockfile` runs cleanly without interactive prompts.
 
 ## Development
 
@@ -29,41 +56,84 @@ pnpm dev              # Vite dev server for UI work (http://localhost:1420)
 pnpm dev:app          # run the full Tauri desktop app with hot reload
 pnpm typecheck        # TypeScript check only
 pnpm build            # typecheck + production frontend bundle
+cargo test --manifest-path src-tauri/Cargo.toml --lib   # Rust unit tests
 ```
 
-> The UI also renders in a plain browser (`pnpm dev`), but SSH, keychain and native dialogs require the Tauri shell (`pnpm dev:app`).
+> The UI also renders in a plain browser (`pnpm dev`), but SSH, PTY terminals, LSP processes and native dialogs require the Tauri shell (`pnpm dev:app`).
 
 ## Building release apps
 
-```bash
-pnpm build:app        # Apple Silicon (arm64) -> src-tauri/target/release/bundle/macos/Gap.app
-pnpm build:intel      # Intel Macs (x86_64)   -> src-tauri/target/x86_64-apple-darwin/release/bundle/macos/Gap.app
-```
-
-### Intel Macs / macOS 10.15 Catalina
-
-The Intel build targets **macOS 10.15+**:
+Build on the matching OS/architecture for supported bundles:
 
 ```bash
-rustup target add x86_64-apple-darwin
-pnpm build:intel
+# macOS
+pnpm build:app          # Apple Silicon (arm64), native build
+pnpm build:intel        # Intel (x86_64), e.g. from Apple Silicon with rustup target add x86_64-apple-darwin
+pnpm tauri build --target aarch64-apple-darwin
+pnpm tauri build --target x86_64-apple-darwin
+
+# Linux (run natively on the matching architecture)
+pnpm tauri build --target x86_64-unknown-linux-gnu
+pnpm tauri build --target aarch64-unknown-linux-gnu
+
+# Windows x64 (PowerShell / cmd)
+pnpm tauri build --target x86_64-pc-windows-msvc
 ```
 
-`src-tauri/tauri.conf.json` sets `bundle.macOS.minimumSystemVersion` to `10.15`, and `ssh2` uses vendored OpenSSL so the binary has no Homebrew or other third-party dynamic library dependencies.
+`pnpm build:app` and `pnpm build:intel` use `--bundles app` for quick `.app` builds; `pnpm tauri build` creates the full bundle set configured by `bundle.targets` (Windows MSI/NSIS, Linux `.deb`/`.rpm`/AppImage, macOS `.app`/`.dmg`). Install a target first when building a non-host architecture: `rustup target add <target>`.
+
+### macOS deployment targets
+
+- **Intel builds** target **macOS 10.15 Catalina+** (`bundle.macOS.minimumSystemVersion: 10.15`).
+- **Apple Silicon builds** target **macOS 11 Big Sur+**.
+- `ssh2` uses vendored OpenSSL, so builds have no Homebrew or other third-party dynamic library dependencies.
 
 > Note: the UI uses Tailwind CSS v4. On Catalina's older WebKit some translucent/gradient effects may degrade slightly; functionality is unaffected.
 
+## CI / CD
+
+`.github/workflows/build.yml` runs on pushes to `main`, pull requests, `v*` tags and manual dispatch (with concurrency cancellation; tag runs are never cancelled):
+
+- **Build validation** (branch pushes, PRs, manual dispatch): builds **5 desktop targets** in parallel — Windows x64, Linux x64, Linux arm64, macOS arm64 and macOS Intel — each on a native runner with an explicit Rust target. Uses Node 22, pnpm 12.30.1 with lockfile caching, `pnpm install --frozen-lockfile`, Rust target setup, `Swatinem/rust-cache`, Tauri v2 Linux dependencies and `tauri-apps/tauri-action`. No mobile/Android jobs or Android SDK setup are included.
+- **Release publishing** (push a `v*` tag):
+  1. `Prepare release` verifies the tag matches the version in `src-tauri/tauri.conf.json`, `package.json` and `src-tauri/Cargo.toml`, then creates (or reuses) a **draft** GitHub Release.
+  2. All five native builds upload their bundles to that draft release by `releaseId` — avoiding the race where matrix jobs try to create the same release concurrently.
+  3. `Publish release` sets the release live **only after every platform build succeeds**. If any build fails, the release stays a draft and can be fixed and re-run safely.
+
+To publish a release, bump the version consistently in `package.json`, `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml`, then tag and push:
+
+```bash
+git tag -a v0.1.0 -m "Gap v0.1.0"
+git push origin v0.1.0
+```
+
+Expected assets: Windows x64 `.msi` / NSIS `-setup.exe`, Linux x64 and arm64 `.deb` / `.rpm` / `.AppImage`, macOS arm64 and Intel `.dmg` / `.app.tar.gz`. Builds are currently unsigned; macOS may require right-click → Open and Windows may show a SmartScreen prompt.
+
+## Language Server (LSP)
+
+LSP is **off by default**. Open a local folder, then enable it in **Settings → Language**, pick a preset and edit command/arguments if needed. Remote SSH sessions keep built-in offline highlighting and show LSP as unsupported.
+
+- Status-bar `LSP` badge shows starting/ready/error state; click an error badge to retry.
+- `F12` / `⌘`/`Ctrl+Click` jumps only when a definition exists; the symbol underlines and shows a pointer cursor while the modifier is held.
+- Multiple definitions open the inline peek editor; use `Alt+F12` to peek a single definition too.
+- The bottom **Problems** tab aggregates every reported diagnostic across files; click an item to jump to its exact line/column, or right-click to copy one problem or all problems.
+
 ## Project layout
 
-```
-src/                       React frontend
-  components/editor/       Monaco wrapper, tabs, unsaved dialog
-  components/sidebar/      Explorer, search, connections
-  lib/languages.ts         File name / extension -> language detection
-  lib/editor-themes.ts     Gap, Atom One Dark/Light and Dracula themes
-  lib/monaco-setup.ts      Bundled workers, diagnostics, CMake/Makefile grammars, snippets
-  stores/                  Zustand stores (editor, layout, settings, ...)
-src-tauri/                 Rust backend (SSH, SFTP, PTY, keychain, storage)
+```text
+src/                         React frontend
+  components/editor/         Monaco wrapper, tabs, outline, peek definition
+  components/layout/         Main layout, bottom panel (Problems/Terminal), status bar
+  components/problems/       Aggregated diagnostics panel
+  components/terminal/       xterm terminal tabs
+  lib/languages.ts           File name / extension -> language detection
+  lib/lsp-client.ts          Minimal LSP JSON-RPC client and presets
+  lib/problems.ts            Problem formatting, grouping and counts
+  lib/editor-themes.ts       Gap, Atom One Dark/Light and Dracula themes
+  lib/monaco-setup.ts        Bundled workers, diagnostics, CMake/Makefile grammars, snippets
+  stores/                    Zustand stores (editor, layout, settings, lsp, terminal, ...)
+src-tauri/                   Rust backend (SSH, SFTP, local FS, PTY, LSP process manager, storage)
+.github/workflows/build.yml  Multi-platform desktop CI matrix
 ```
 
 ## Recommended IDE setup

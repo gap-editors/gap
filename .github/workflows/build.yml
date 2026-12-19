@@ -3,29 +3,107 @@ name: Build Multi-Platform
 on:
   push:
     branches: [main]
+    tags: ['v*']
   pull_request:
     branches: [main]
   workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+permissions:
+  contents: read
 
 jobs:
+  # Creates a draft release for v* tags so the build matrix never races to
+  # create the release itself, and a half-built release is never published.
+  prepare-release:
+    name: Prepare release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      release_id: ${{ steps.prepare.outputs.release_id }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Prepare draft release
+        id: prepare
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+
+          APP_VERSION="$(node -p "require('./src-tauri/tauri.conf.json').version")"
+          PKG_VERSION="$(node -p "require('./package.json').version")"
+          CARGO_VERSION="$(awk -F'"' '/^version = / { print $2; exit }' src-tauri/Cargo.toml)"
+
+          if [ "$TAG_NAME" != "v$APP_VERSION" ]; then
+            echo "::error::Tag $TAG_NAME does not match src-tauri/tauri.conf.json version v$APP_VERSION"
+            exit 1
+          fi
+          if [ "$PKG_VERSION" != "$APP_VERSION" ] || [ "$CARGO_VERSION" != "$APP_VERSION" ]; then
+            echo "::error::Version mismatch: tauri.conf.json=$APP_VERSION package.json=$PKG_VERSION Cargo.toml=$CARGO_VERSION"
+            exit 1
+          fi
+
+          # Reuse an existing release for this tag (idempotent re-runs / retries).
+          release_id="$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${TAG_NAME}" --jq '.id' 2>/dev/null || true)"
+          if [ -z "$release_id" ]; then
+            # Draft releases cannot be fetched by tag, so scan the release list.
+            release_id="$(gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/releases?per_page=100" \
+              | jq -r --arg tag "$TAG_NAME" 'add | map(select(.tag_name == $tag)) | .[0].id // empty')"
+          fi
+
+          if [ -z "$release_id" ]; then
+            body="$(printf 'Desktop release **Gap %s**.\n\n### Downloads\n- **Windows x64**: `.msi` or NSIS `-setup.exe`\n- **Linux x64 / arm64**: `.deb`, `.rpm`, `.AppImage`\n- **macOS arm64 / Intel**: `.dmg` (macOS 11+ Apple Silicon, macOS 10.15+ Intel)\n\n> Builds are unsigned; macOS may require right-click -> Open and Windows may show a SmartScreen prompt.' "$TAG_NAME")"
+            release_id="$(gh api -X POST "repos/${GITHUB_REPOSITORY}/releases" \
+              -f tag_name="$TAG_NAME" \
+              -f name="Gap ${TAG_NAME}" \
+              -f body="$body" \
+              -F draft=true \
+              -F prerelease=false \
+              -F generate_release_notes=true \
+              --jq '.id')"
+            echo "Created draft release $release_id for $TAG_NAME"
+          else
+            echo "Reusing release $release_id for $TAG_NAME"
+          fi
+
+          echo "release_id=$release_id" >> "$GITHUB_OUTPUT"
+
   build-desktop:
+    name: Build (${{ matrix.name }})
+    needs: prepare-release
+    permissions:
+      contents: write
     strategy:
       fail-fast: false
       matrix:
         include:
-          - platform: macos-latest
-            args: '--target universal-apple-darwin'
-            targets: 'aarch64-apple-darwin,x86_64-apple-darwin'
-          - platform: windows-latest
-            args: ''
-            targets: ''
-          - platform: ubuntu-22.04
-            args: ''
-            targets: ''
+          - name: Windows x64
+            platform: windows-latest
+            args: '--target x86_64-pc-windows-msvc'
+            targets: 'x86_64-pc-windows-msvc'
+          - name: Linux x64
+            platform: ubuntu-22.04
+            args: '--target x86_64-unknown-linux-gnu'
+            targets: 'x86_64-unknown-linux-gnu'
+          - name: Linux arm64
+            platform: ubuntu-22.04-arm
+            args: '--target aarch64-unknown-linux-gnu'
+            targets: 'aarch64-unknown-linux-gnu'
+          - name: macOS arm64
+            platform: macos-15
+            args: '--target aarch64-apple-darwin'
+            targets: 'aarch64-apple-darwin'
+          - name: macOS Intel
+            platform: macos-15-intel
+            args: '--target x86_64-apple-darwin'
+            targets: 'x86_64-apple-darwin'
 
     runs-on: ${{ matrix.platform }}
 
@@ -54,8 +132,8 @@ jobs:
         with:
           workspaces: './src-tauri -> target'
 
-      - name: Install system dependencies (ubuntu)
-        if: matrix.platform == 'ubuntu-22.04'
+      - name: Install system dependencies (Linux)
+        if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y \
@@ -79,70 +157,28 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           args: ${{ matrix.args }}
+          # Empty on branch/PR runs (0 = skip upload); draft release id on v* tags.
+          releaseId: ${{ needs.prepare-release.outputs.release_id }}
+          includeUpdaterJson: false
 
-  # 移动端构建（可选）
-  build-android:
+  publish-release:
+    name: Publish release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [prepare-release, build-desktop]
     runs-on: ubuntu-latest
-    env:
-      ANDROID_NDK_VERSION: 29.0.13846066
-
+    permissions:
+      contents: write
     steps:
-      - uses: actions/checkout@v4
-
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v4
-        with:
-          version: 12.30.1
-
-      - name: Setup Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: pnpm
-
-      - name: Setup Java
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: 17
-
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Setup Rust
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          toolchain: stable
-          targets: aarch64-linux-android
-
-      - name: Cache Rust build
-        uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: './src-tauri -> target'
-
-      - name: Install Android SDK packages
-        run: |
-          yes | sdkmanager --licenses > /dev/null || true
-          sdkmanager --install \
-            "platforms;android-36" \
-            "build-tools;35.0.0" \
-            "ndk;${ANDROID_NDK_VERSION}"
-
-      - name: Install frontend dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Initialize Android project
-        run: pnpm tauri android init --ci --skip-targets-install
+      - name: Publish GitHub release
         env:
-          NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/${{ env.ANDROID_NDK_VERSION }}
-
-      - name: Configure Android NDK toolchain
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_ID: ${{ needs.prepare-release.outputs.release_id }}
         run: |
-          TOOLCHAIN="$ANDROID_HOME/ndk/$ANDROID_NDK_VERSION/toolchains/llvm/prebuilt/linux-x86_64/bin"
-          # openssl-src (used by ssh2's vendored OpenSSL) needs ranlib for the target.
-          echo "RANLIB_aarch64_linux_android=$TOOLCHAIN/llvm-ranlib" >> "$GITHUB_ENV"
-
-      - name: Build Android APK
-        run: pnpm tauri android build --apk --target aarch64
-        env:
-          NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/${{ env.ANDROID_NDK_VERSION }}
+          set -euo pipefail
+          if [ -z "$RELEASE_ID" ]; then
+            echo "::error::No draft release was prepared for this tag"
+            exit 1
+          fi
+          release_url="$(gh api -X PATCH "repos/${GITHUB_REPOSITORY}/releases/${RELEASE_ID}" -F draft=false --jq '.html_url')"
+          echo "Published release: $release_url"
+          echo "### Release published: $release_url" >> "$GITHUB_STEP_SUMMARY"
