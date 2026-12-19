@@ -1,5 +1,6 @@
 import { cn, clampMenuPosition } from '@/lib/utils';
-import { File, Folder, FolderOpen, ChevronRight, FilePlus2, FolderPlus, Pencil, Trash2, AlertTriangle, Download } from 'lucide-react';
+import { Folder, FolderOpen, ChevronRight, FilePlus2, FolderPlus, Pencil, Trash2, AlertTriangle, Download } from 'lucide-react';
+import { FileTypeIcon } from '@/components/common/file-type-icon';
 import type { FileNode } from '@/types/file';
 import { useFileExplorerStore } from '@/stores/file-explorer-store';
 import { useFileTransferStore } from '@/stores/file-transfer-store';
@@ -194,7 +195,7 @@ export function FileTreeItem({ node, level, onFileClick, onCreateFile, onCreateF
         <Folder className="w-4 h-4 text-primary/85 shrink-0" strokeWidth={1.8} />
       );
     }
-    return <File className="w-4 h-4 text-muted-foreground/80 shrink-0" strokeWidth={1.8} />;
+    return <FileTypeIcon fileName={node.name} size={14} />;
   };
 
   const menuItemClass =
@@ -207,7 +208,7 @@ export function FileTreeItem({ node, level, onFileClick, onCreateFile, onCreateF
         data-tree-item
         data-dir-path={isDir ? node.path : undefined}
         className={cn(
-          'flex items-center gap-1.5 mx-1.5 my-px py-1 pr-2 rounded-lg cursor-pointer text-[13px] select-none transition-[background-color,box-shadow,color] duration-150',
+          'flex items-center gap-1.5 mx-1.5 my-px min-h-[28px] py-1 pr-2 rounded-lg cursor-pointer text-[13px] tracking-[-0.003em] select-none transition-[background-color,box-shadow,color] duration-150',
           'hover:bg-accent/40',
           isSelected && 'bg-primary/[0.09] text-foreground ring-1 ring-inset ring-primary/25',
           isDragOver && isDir && 'bg-primary/12 ring-1 ring-inset ring-primary/50'

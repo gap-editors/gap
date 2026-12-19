@@ -51,13 +51,13 @@ export function EditorArea() {
             <div className="grid h-16 w-16 place-items-center rounded-[18px] border border-border/70 bg-gradient-to-br from-secondary/90 to-card text-primary shadow-[0_12px_40px_-16px_var(--glow),inset_0_1px_0_rgba(255,255,255,0.06)]">
               <Code2 className="w-7 h-7" strokeWidth={1.5} />
             </div>
-            <h2 className="mt-5 text-[15px] font-semibold tracking-tight text-foreground">
+            <h2 className="mt-6 text-[15px] font-semibold tracking-[-0.015em] text-foreground">
               A quiet canvas
             </h2>
-            <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground/80">
+            <p className="mt-2 max-w-[270px] text-xs leading-[1.7] text-muted-foreground/80">
               Connect to a server and open a file from the explorer to begin editing.
             </p>
-            <div className="mt-5 flex items-center gap-1.5 rounded-full border border-border/60 bg-secondary/40 px-3 py-1.5 text-[11px] text-muted-foreground/70">
+            <div className="mt-6 flex items-center gap-1.5 rounded-full border border-border/60 bg-secondary/40 px-3.5 py-1.5 text-[11px] tracking-[-0.005em] text-muted-foreground/75">
               <FolderOpen className="w-3 h-3" />
               <span>Start from the Explorer</span>
             </div>

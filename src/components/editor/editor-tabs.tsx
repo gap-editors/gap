@@ -1,6 +1,7 @@
-import { X, Circle } from 'lucide-react';
+import { X } from 'lucide-react';
 import { useEditorStore } from '@/stores/editor-store';
 import { cn, clampMenuPosition, modKeyLabel } from '@/lib/utils';
+import { FileTypeIcon } from '@/components/common/file-type-icon';
 import { useEffect, useRef, useState } from 'react';
 
 export function EditorTabs() {
@@ -35,7 +36,7 @@ export function EditorTabs() {
   const handleContextMenu = (e: React.MouseEvent, tabId: string) => {
     e.preventDefault();
     e.stopPropagation();
-    const pos = clampMenuPosition(e.clientX, e.clientY, 168, 132);
+    const pos = clampMenuPosition(e.clientX, e.clientY, 184, 136);
     setContextMenu({ ...pos, tabId });
   };
 
@@ -49,11 +50,19 @@ export function EditorTabs() {
     el.scrollLeft += e.deltaY;
   };
 
+  const menuItems = contextMenu
+    ? [
+        { label: 'Close', action: () => closeTab(contextMenu.tabId), shortcut: `${modKeyLabel()}W` },
+        { label: 'Close Others', action: () => closeOtherTabs(contextMenu.tabId) },
+        { label: 'Close All', action: () => closeAllTabs() },
+      ]
+    : [];
+
   return (
     <div
       ref={stripRef}
       onWheel={handleWheel}
-      className="flex items-center bg-sidebar/80 border-b border-border overflow-x-auto shrink-0 h-9 select-none no-scrollbar"
+      className="flex items-stretch bg-sidebar/75 border-b border-border/80 overflow-x-auto shrink-0 h-10 select-none no-scrollbar"
     >
       {tabs.map((tab) => {
         const isActive = tab.id === activeTabId;
@@ -63,10 +72,10 @@ export function EditorTabs() {
             ref={isActive ? activeTabRef : undefined}
             title={tab.filePath}
             className={cn(
-              'relative flex items-center gap-1.5 px-3 h-full cursor-pointer border-r border-border/60 text-[11px] font-medium min-w-0 max-w-[170px] shrink-0 group transition-colors duration-150',
+              'relative flex items-center gap-2 px-3.5 h-full cursor-pointer border-r border-border/50 text-xs font-medium tracking-[-0.005em] min-w-0 max-w-[200px] shrink-0 group transition-colors duration-150',
               isActive
                 ? 'bg-background text-foreground'
-                : 'bg-transparent text-muted-foreground/80 hover:bg-accent/25 hover:text-foreground'
+                : 'bg-transparent text-muted-foreground/75 hover:bg-accent/25 hover:text-foreground'
             )}
             onClick={() => activateTab(tab.id)}
             onMouseDown={(e) => {
@@ -78,25 +87,46 @@ export function EditorTabs() {
             }}
             onContextMenu={(e) => handleContextMenu(e, tab.id)}
           >
-            {/* Active underline + subtle glow */}
+            {/* Active underline + subtle top glow */}
             {isActive && (
               <>
-                <span className="absolute inset-x-0 top-0 h-px bg-primary shadow-[0_0_10px_var(--glow)]" />
-                <span className="pointer-events-none absolute inset-0 bg-gradient-to-b from-primary/[0.07] to-transparent" />
+                <span className="absolute inset-x-0 top-0 h-[2px] bg-primary shadow-[0_0_12px_var(--glow)]" />
+                <span className="pointer-events-none absolute inset-0 bg-gradient-to-b from-primary/[0.07] via-transparent to-transparent" />
               </>
             )}
-            <span className="truncate relative">{tab.fileName}</span>
+
+            <FileTypeIcon
+              fileName={tab.fileName}
+              size={14}
+              className={cn(
+                'relative transition-opacity duration-150',
+                isActive ? 'opacity-100' : 'opacity-75 group-hover:opacity-100'
+              )}
+            />
+
+            <span className="relative truncate">{tab.fileName}</span>
+
             {tab.isModified && (
-              <Circle className="w-2.5 h-2.5 fill-sky-400 text-sky-400 shrink-0" aria-label="Unsaved changes" />
+              <span
+                className="relative h-1.5 w-1.5 shrink-0 rounded-full bg-primary shadow-[0_0_6px_var(--glow)]"
+                title="Unsaved changes"
+                aria-label="Unsaved changes"
+              />
             )}
+
             <button
               onClick={(e) => {
                 e.stopPropagation();
                 closeTab(tab.id);
               }}
-              className="relative p-0.5 rounded opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:bg-accent active:scale-90 transition-opacity shrink-0"
+              className={cn(
+                'relative grid h-5 w-5 shrink-0 place-items-center rounded-md transition-all duration-150 hover:bg-accent hover:text-foreground active:scale-90',
+                isActive
+                  ? 'opacity-60 hover:opacity-100'
+                  : 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100'
+              )}
               aria-label={`Close ${tab.fileName}`}
-              title={`Close (${modKeyLabel()}W)`}
+              title="Close tab"
             >
               <X className="w-3 h-3" />
             </button>
@@ -113,22 +143,23 @@ export function EditorTabs() {
             onContextMenu={(e) => { e.preventDefault(); closeContextMenu(); }}
           />
           <div
-            className="fixed z-50 min-w-36 origin-top-left animate-in fade-in-0 zoom-in-95 duration-150 bg-popover/95 backdrop-blur-xl border border-border rounded-xl shadow-2xl shadow-black/40 p-1.5 text-[13px] ring-1 ring-inset ring-white/5"
+            className="fixed z-50 min-w-44 origin-top-left animate-in fade-in-0 zoom-in-95 duration-150 bg-popover/95 backdrop-blur-xl border border-border rounded-xl shadow-2xl shadow-black/40 p-1.5 ring-1 ring-inset ring-white/5"
             style={{ left: contextMenu.x, top: contextMenu.y }}
             role="menu"
           >
-            {[
-              { label: 'Close', action: () => closeTab(contextMenu.tabId) },
-              { label: 'Close Others', action: () => closeOtherTabs(contextMenu.tabId) },
-              { label: 'Close All', action: () => closeAllTabs() },
-            ].map(({ label, action }) => (
+            {menuItems.map(({ label, action, shortcut }) => (
               <button
                 key={label}
                 role="menuitem"
-                className="w-full text-left px-2.5 py-1.5 rounded-md text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
+                className="flex w-full items-center justify-between gap-6 rounded-md px-2.5 py-1.5 text-left text-[12.5px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
                 onClick={() => { action(); closeContextMenu(); }}
               >
-                {label}
+                <span>{label}</span>
+                {shortcut && (
+                  <kbd className="font-sans text-[10px] font-medium tracking-wide text-muted-foreground/50">
+                    {shortcut}
+                  </kbd>
+                )}
               </button>
             ))}
           </div>

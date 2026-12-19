@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ScrollArea } from '@/components/ui/scroll-area';
+import { FileTypeIcon } from '@/components/common/file-type-icon';
 import { useConnectionStore } from '@/stores/connection-store';
 import { useFileExplorerStore } from '@/stores/file-explorer-store';
 import { useEditorStore } from '@/stores/editor-store';
@@ -236,9 +237,9 @@ function FilePicker({ currentPath, onSelect, onNavigate, showFiles = true, showD
                     {entry.isDir ? (
                       <Folder className="w-4 h-4 text-primary shrink-0" strokeWidth={1.8} />
                     ) : (
-                      <File className="w-4 h-4 text-muted-foreground shrink-0" strokeWidth={1.8} />
+                      <FileTypeIcon fileName={entry.name} size={15} />
                     )}
-                    <span className="truncate flex-1 text-left">{entry.name}</span>
+                    <span className="truncate flex-1 text-left tracking-[-0.003em]">{entry.name}</span>
                     {entry.isDir && (
                       <ChevronRight className="w-3 h-3 text-muted-foreground/40 shrink-0" />
                     )}

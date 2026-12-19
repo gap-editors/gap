@@ -462,7 +462,7 @@ export function FileExplorer() {
   if (connectionState?.status !== 'connected') {
     return (
       <div className="flex flex-col h-full">
-        <div className="px-4 py-2.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground/70 border-b border-border/50">
+        <div className="flex h-10 shrink-0 items-center px-4 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground/70 border-b border-border/50">
           Explorer
         </div>
         <div className="flex-1 flex flex-col items-center justify-center gap-3 text-muted-foreground px-6 text-center">
@@ -480,24 +480,26 @@ export function FileExplorer() {
 
   return (
     <div className="flex flex-col h-full select-none">
-      <div className="flex items-center justify-between px-4 py-2.5 shrink-0 border-b border-border/50">
+      <div className="flex h-10 items-center justify-between px-4 shrink-0 border-b border-border/50">
         <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground/70">
           Explorer
         </span>
-        <div className="flex items-center gap-0.5">
+        <div className="flex items-center gap-0.5 -mr-1">
           {currentPath && (
             <>
               <button
                 onClick={() => handleCreateInDirectory(getTargetDirectory(), 'file')}
-                className="p-1 rounded-md text-muted-foreground hover:text-foreground hover:bg-accent active:scale-90 cursor-pointer"
+                className="grid h-7 w-7 place-items-center rounded-md text-muted-foreground/80 hover:text-foreground hover:bg-accent active:scale-90 cursor-pointer"
                 title="New File"
+                aria-label="New File"
               >
                 <FilePlus2 className="w-3.5 h-3.5" />
               </button>
               <button
                 onClick={() => handleCreateInDirectory(getTargetDirectory(), 'folder')}
-                className="p-1 rounded-md text-muted-foreground hover:text-foreground hover:bg-accent active:scale-90 cursor-pointer"
+                className="grid h-7 w-7 place-items-center rounded-md text-muted-foreground/80 hover:text-foreground hover:bg-accent active:scale-90 cursor-pointer"
                 title="New Folder"
+                aria-label="New Folder"
               >
                 <FolderPlus className="w-3.5 h-3.5" />
               </button>
@@ -505,7 +507,7 @@ export function FileExplorer() {
           )}
           <button
             onClick={() => emit('menu-open-folder')}
-            className="p-1 rounded-md text-muted-foreground hover:text-foreground hover:bg-accent active:scale-90 cursor-pointer"
+            className="grid h-7 w-7 place-items-center rounded-md text-muted-foreground/80 hover:text-foreground hover:bg-accent active:scale-90 cursor-pointer"
             title="Open Folder"
             aria-label="Open Folder"
           >
@@ -514,7 +516,7 @@ export function FileExplorer() {
           <button
             onClick={refresh}
             disabled={isLoading}
-            className="p-1 rounded-md text-muted-foreground hover:text-foreground hover:bg-accent active:scale-90 cursor-pointer disabled:opacity-60"
+            className="grid h-7 w-7 place-items-center rounded-md text-muted-foreground/80 hover:text-foreground hover:bg-accent active:scale-90 cursor-pointer disabled:opacity-60"
             title={isLoading ? 'Refreshing...' : 'Refresh'}
             aria-label="Refresh"
           >
@@ -524,22 +526,22 @@ export function FileExplorer() {
       </div>
 
       {currentPath && (
-        <div className="flex items-center gap-1.5 mx-2 mt-2 px-2.5 py-1.5 rounded-lg bg-secondary/40 border border-border/50 text-[11px] text-muted-foreground shrink-0">
-          <Folder className="w-3 h-3 shrink-0 text-primary/80" />
-          <span className="truncate font-mono" title={currentPath}>{currentPath}</span>
+        <div className="flex items-center gap-1.5 mx-2.5 mt-2.5 h-7 px-2.5 rounded-lg bg-secondary/35 border border-border/45 text-[11px] text-muted-foreground shrink-0">
+          <Folder className="w-3 h-3 shrink-0 text-primary/75" strokeWidth={1.8} />
+          <span className="truncate font-mono tracking-[-0.01em]" title={currentPath}>{currentPath}</span>
         </div>
       )}
 
       {error && (
         <div
           role="alert"
-          className="mx-2 mt-2 px-2.5 py-2 text-[11px] leading-relaxed text-destructive bg-destructive/10 border border-destructive/25 rounded-lg break-words"
+          className="mx-2.5 mt-2.5 px-3 py-2 text-[11px] leading-relaxed text-destructive bg-destructive/10 border border-destructive/25 rounded-lg break-words"
         >
           {error}
         </div>
       )}
 
-      <ScrollArea className="flex-1 h-0 mt-1">
+      <ScrollArea className="flex-1 h-0 mt-1.5">
         <div
           ref={treeContainerRef}
           data-tree-container
@@ -564,16 +566,19 @@ export function FileExplorer() {
           }}
         >
           {isLoading && rootNodes.length === 0 ? (
-            <div className="flex flex-col items-center justify-center gap-2.5 py-10 text-muted-foreground">
+            <div className="flex flex-col items-center justify-center gap-2.5 py-12 text-muted-foreground">
               <Loader2 className="w-4 h-4 animate-spin text-primary" />
               <span className="text-[11px]">Loading folder...</span>
             </div>
           ) : rootNodes.length === 0 && !creatingIn ? (
-            <div className="flex flex-col items-center justify-center gap-3 py-10 px-6 text-center text-muted-foreground">
+            <div className="flex flex-col items-center justify-center gap-3 py-12 px-6 text-center text-muted-foreground">
               <div className="grid h-12 w-12 place-items-center rounded-2xl border border-border/60 bg-secondary/40">
                 <FolderOpen className="w-5 h-5 opacity-60" strokeWidth={1.6} />
               </div>
               <p className="text-xs font-medium text-foreground/80">No folder open</p>
+              <p className="text-[11px] leading-relaxed text-muted-foreground/60 max-w-[190px]">
+                Pick a remote folder to start browsing files
+              </p>
               <button
                 type="button"
                 onClick={() => emit('menu-open-folder')}

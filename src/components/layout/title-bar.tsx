@@ -14,7 +14,7 @@ export function TitleBar() {
 
   return (
     <div
-      className="group/title h-11 bg-sidebar/70 backdrop-blur-xl border-b border-border flex items-center px-3.5 select-none shrink-0 relative"
+      className="group/title h-11 bg-sidebar/70 backdrop-blur-xl border-b border-border flex items-center px-4 select-none shrink-0 relative"
       data-tauri-drag-region
     >
       {/* Subtle top highlight */}

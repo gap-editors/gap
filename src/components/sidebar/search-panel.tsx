@@ -1,5 +1,6 @@
-import { Search, File, Loader2, X, ChevronRight } from 'lucide-react';
+import { Search, Loader2, X, ChevronRight } from 'lucide-react';
 import { Input } from '@/components/ui/input';
+import { FileTypeIcon } from '@/components/common/file-type-icon';
 import { useFileExplorerStore } from '@/stores/file-explorer-store';
 import { useConnectionStore } from '@/stores/connection-store';
 import { useEditorStore } from '@/stores/editor-store';
@@ -222,7 +223,7 @@ export function SearchPanel() {
 
   return (
     <div className="flex flex-col h-full select-none">
-      <div className="px-4 py-2.5 shrink-0 border-b border-border/50">
+      <div className="flex h-10 shrink-0 items-center px-4 border-b border-border/50">
         <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground/70">
           Search
         </span>
@@ -286,8 +287,8 @@ export function SearchPanel() {
       {results.length > 0 && (
         <ScrollArea className="flex-1 h-0">
           <div ref={resultsRef} className="px-2 pb-3">
-            <div className="flex items-center justify-between px-2 py-1.5 mb-0.5">
-              <span className="text-[11px] text-muted-foreground">
+            <div className="flex items-center justify-between px-2.5 py-2 mb-0.5">
+              <span className="text-[11px] tracking-[-0.005em] text-muted-foreground">
                 {totalMatches} result{totalMatches !== 1 ? 's' : ''} in {results.length} file{results.length !== 1 ? 's' : ''}
               </span>
             </div>
@@ -295,7 +296,7 @@ export function SearchPanel() {
               const isExpanded = expandedFiles.has(file.path);
               const startIndex = fileStartIndex.get(file.path) ?? 0;
               return (
-                <div key={file.path} className="mb-1">
+                <div key={file.path} className="mb-1.5">
                   {/* File header */}
                   <button
                     type="button"
@@ -305,13 +306,13 @@ export function SearchPanel() {
                   >
                     <ChevronRight
                       className={cn(
-                        'w-3 h-3 shrink-0 text-muted-foreground transition-transform duration-150',
+                        'w-3 h-3 shrink-0 text-muted-foreground/70 transition-transform duration-150',
                         isExpanded && 'rotate-90'
                       )}
                     />
-                    <File className="w-3.5 h-3.5 shrink-0 text-muted-foreground" />
-                    <span className="text-[13px] font-medium truncate flex-1">{file.fileName}</span>
-                    <span className="text-[10px] tabular-nums text-muted-foreground bg-secondary/70 rounded-full px-1.5 py-px shrink-0">
+                    <FileTypeIcon fileName={file.fileName} size={14} />
+                    <span className="text-[12.5px] font-medium tracking-[-0.005em] truncate flex-1">{file.fileName}</span>
+                    <span className="text-[10px] tabular-nums text-muted-foreground bg-secondary/70 border border-border/40 rounded-full px-1.5 leading-[16px] shrink-0">
                       {file.matches.length}
                     </span>
                   </button>
@@ -319,7 +320,7 @@ export function SearchPanel() {
                   {/* File path */}
                   <button
                     type="button"
-                    className="block w-full text-left text-[11px] text-muted-foreground/70 pl-7 pr-2 pb-1 cursor-pointer hover:text-foreground truncate transition-colors"
+                    className="block w-full text-left text-[11px] text-muted-foreground/65 pl-[46px] pr-2.5 pb-1.5 cursor-pointer hover:text-foreground truncate transition-colors font-mono tracking-[-0.01em]"
                     onClick={() => openRemoteFile(file.path, file.fileName)}
                     title={file.path}
                   >
@@ -328,7 +329,7 @@ export function SearchPanel() {
 
                   {/* Matches */}
                   {isExpanded && (
-                    <div className="ml-2 mt-0.5 space-y-px">
+                    <div className="ml-3 mt-0.5 space-y-0.5">
                       {file.matches.map((match, idx) => {
                         const globalIndex = startIndex + idx;
                         const isSelected = selectedIndex === globalIndex;
@@ -337,7 +338,7 @@ export function SearchPanel() {
                             key={`${match.path}-${match.lineNumber}-${idx}`}
                             data-match-index={globalIndex}
                             className={cn(
-                              'flex items-start gap-2 px-2 py-1 rounded-md cursor-pointer transition-colors text-[11px]',
+                              'flex items-start gap-2.5 px-2.5 py-1.5 rounded-lg cursor-pointer transition-colors text-[11px] leading-[1.45]',
                               isSelected
                                 ? 'bg-accent text-accent-foreground shadow-[inset_2px_0_0_var(--primary)]'
                                 : 'hover:bg-accent/40'
@@ -348,7 +349,7 @@ export function SearchPanel() {
                             }}
                             aria-selected={isSelected}
                           >
-                            <span className="text-muted-foreground/70 shrink-0 w-8 text-right tabular-nums pt-px">
+                            <span className="text-muted-foreground/65 shrink-0 w-8 text-right tabular-nums pt-px">
                               {match.lineNumber}
                             </span>
                             <pre className="flex-1 truncate font-mono overflow-hidden leading-relaxed">

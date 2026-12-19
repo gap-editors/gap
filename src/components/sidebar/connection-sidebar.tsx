@@ -20,13 +20,13 @@ export function ConnectionSidebar({ onNewConnection, onEditConnection }: Connect
 
   return (
     <div className="flex flex-col h-full">
-      <div className="flex items-center justify-between px-4 py-2.5 shrink-0 border-b border-border/50">
+      <div className="flex h-10 items-center justify-between px-4 shrink-0 border-b border-border/50">
         <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground/70">
           Connections
         </span>
         <button
           onClick={onNewConnection}
-          className="p-1 rounded-md text-muted-foreground hover:text-foreground hover:bg-accent active:scale-90 cursor-pointer"
+          className="grid h-7 w-7 -mr-1.5 place-items-center rounded-md text-muted-foreground/80 hover:text-foreground hover:bg-accent active:scale-90 cursor-pointer"
           title="New Connection"
           aria-label="New Connection"
         >
@@ -34,9 +34,9 @@ export function ConnectionSidebar({ onNewConnection, onEditConnection }: Connect
         </button>
       </div>
 
-      <div className="flex-1 overflow-y-auto px-2 py-2 space-y-1">
+      <div className="flex-1 overflow-y-auto px-2.5 py-2.5 space-y-1.5">
         {savedConnections.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-10 px-6 text-center text-muted-foreground">
+          <div className="flex flex-col items-center justify-center py-12 px-6 text-center text-muted-foreground">
             <div className="grid h-12 w-12 place-items-center rounded-2xl border border-border/60 bg-secondary/40">
               <Unplug className="w-5 h-5 opacity-60" strokeWidth={1.6} />
             </div>
@@ -63,7 +63,7 @@ export function ConnectionSidebar({ onNewConnection, onEditConnection }: Connect
               <div
                 key={conn.id}
                 className={cn(
-                  'group relative flex items-center gap-3 rounded-xl border px-2.5 py-2.5 cursor-pointer transition-all duration-200 select-none',
+                  'group relative flex items-center gap-3 rounded-xl border px-3 py-2.5 cursor-pointer transition-all duration-200 select-none',
                   isConnected && 'border-emerald-500/20 bg-emerald-500/[0.06] hover:bg-emerald-500/[0.09]',
                   isConnecting && 'border-sky-500/20 bg-sky-500/[0.06]',
                   isError && 'border-red-500/20 bg-red-500/[0.06] hover:bg-red-500/[0.09]',
@@ -106,7 +106,7 @@ export function ConnectionSidebar({ onNewConnection, onEditConnection }: Connect
                 {/* Info */}
                 <div className="flex-1 min-w-0">
                   <div className={cn(
-                    'text-[13px] font-medium truncate',
+                    'text-[13px] font-medium tracking-[-0.005em] truncate',
                     isError && 'text-red-400'
                   )}>
                     {conn.name}

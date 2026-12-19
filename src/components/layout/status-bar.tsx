@@ -12,7 +12,7 @@ export function StatusBar() {
   const activeTab = tabs.find((t) => t.id === activeTabId);
 
   return (
-    <div className="h-7 bg-sidebar/80 backdrop-blur-md border-t border-border flex items-center px-3.5 text-[11px] font-medium text-muted-foreground select-none shrink-0 relative">
+    <div className="h-7 bg-sidebar/80 backdrop-blur-md border-t border-border flex items-center px-4 text-[11px] font-medium text-muted-foreground select-none shrink-0 relative">
       <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-foreground/[0.06] to-transparent" />
 
       {/* Left: Connection status */}
@@ -51,7 +51,7 @@ export function StatusBar() {
       {activeTab && !activeTab.isLoading ? (
         <div className="flex items-center gap-3.5">
           {activeTab.language && (
-            <Badge variant="secondary" className="h-[18px] text-[10px] px-1.5 py-0 rounded font-medium">
+            <Badge variant="secondary" className="h-[18px] text-[10px] px-1.5 py-0 rounded-md font-medium tracking-[-0.005em]">
               {getLanguageLabel(activeTab.language)}
             </Badge>
           )}
