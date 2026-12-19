@@ -1,11 +1,16 @@
 import { Plus, X, Terminal } from 'lucide-react';
 import { useTerminalStore } from '@/stores/terminal-store';
+import { useConnectionStore } from '@/stores/connection-store';
+import { isLocalConnection } from '@/types/connection';
 import { cn } from '@/lib/utils';
 import { TerminalTab } from './terminal-tab';
 
 export function TerminalPanel() {
   const { sessions, activeSessionId, error, createSession, closeSession, activateSession } =
     useTerminalStore();
+  const isLocalActive = useConnectionStore((s) =>
+    isLocalConnection(s.savedConnections.find((c) => c.id === s.connectionState?.connectionId))
+  );
 
   return (
     <div className="flex flex-col h-full bg-background">
@@ -81,7 +86,9 @@ export function TerminalPanel() {
             <p className="max-w-[280px] text-[11px] leading-relaxed text-amber-400/90">{error}</p>
           ) : (
             <p className="text-[11px] leading-relaxed text-muted-foreground/60">
-              Run commands on the server in an interactive shell
+              {isLocalActive
+                ? 'Run commands in an interactive local shell'
+                : 'Run commands on the server in an interactive shell'}
             </p>
           )}
           {!error && (

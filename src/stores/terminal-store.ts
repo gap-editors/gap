@@ -2,8 +2,6 @@ import { create } from 'zustand';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import type { TerminalSession } from '@/types/terminal';
-import { useConnectionStore } from './connection-store';
-import { isLocalConnection } from '@/types/connection';
 
 interface ShellOutputEvent {
   shell_id: string;
@@ -47,13 +45,6 @@ export const useTerminalStore = create<TerminalStore>((set, get) => ({
 
   createSession: async () => {
     set({ error: null });
-
-    const { connectionState, savedConnections } = useConnectionStore.getState();
-    const activeConnection = savedConnections.find((c) => c.id === connectionState?.connectionId);
-    if (isLocalConnection(activeConnection)) {
-      set({ error: 'Terminal sessions are only available for SSH connections.' });
-      return;
-    }
 
     try {
       // Start shell on the remote server

@@ -1,10 +1,11 @@
 use std::collections::HashMap;
 use std::io::{Read, Write};
-use std::sync::RwLock;
+use std::sync::{Arc, RwLock};
 
 use tauri::{AppHandle, Emitter, State};
 
 use crate::error::AppError;
+use crate::ssh::client::is_local_connection;
 use crate::ssh::shell::CommandResult;
 use crate::AppState;
 
@@ -45,7 +46,86 @@ pub async fn start_shell(
     let shell_id = uuid::Uuid::new_v4().to_string();
     let sid = shell_id.clone();
 
+    // Local folder connections get a native PTY shell instead of an SSH channel.
+    let local_cwd: Option<std::path::PathBuf> = if is_local_connection(&ssh)? {
+        let raw = ssh
+            .get_config()?
+            .and_then(|c| c.local_path.or(c.workspace_path).or(c.default_path))
+            .unwrap_or_default();
+        Some(crate::local_fs::expand_tilde_path(&raw))
+    } else {
+        None
+    };
+
+    let sid_clone = sid.clone();
     tokio::task::spawn_blocking(move || -> Result<String, AppError> {
+        if let Some(cwd) = local_cwd {
+            let (write_tx, write_rx) = std::sync::mpsc::sync_channel::<TerminalMessage>(256);
+            {
+                let mut shells = shell_manager
+                    .shells
+                    .write()
+                    .map_err(|e| AppError::Connection(e.to_string()))?;
+                shells.insert(sid_clone.clone(), ShellSession { write_tx });
+            }
+
+            #[cfg(unix)]
+            {
+                let out_app = app.clone();
+                let close_app = app.clone();
+                let out_sid = sid_clone.clone();
+                let close_sid = sid_clone.clone();
+                let cleanup_manager = shell_manager.clone();
+                let cleanup_sid = sid_clone.clone();
+                let spawn_result = spawn_local_pty(
+                    cols,
+                    rows,
+                    cwd,
+                    write_rx,
+                    move |data| {
+                        let _ = out_app.emit(
+                            "shell-output",
+                            serde_json::json!({
+                                "shell_id": out_sid,
+                                "data": base64::Engine::encode(
+                                    &base64::engine::general_purpose::STANDARD,
+                                    &data
+                                ),
+                            }),
+                        );
+                    },
+                    move || {
+                        let _ = close_app.emit(
+                            "shell-closed",
+                            serde_json::json!({ "shell_id": close_sid }),
+                        );
+                    },
+                    move || {
+                        if let Ok(mut shells) = cleanup_manager.shells.write() {
+                            shells.remove(&cleanup_sid);
+                        }
+                    },
+                );
+                if let Err(e) = spawn_result {
+                    if let Ok(mut shells) = shell_manager.shells.write() {
+                        shells.remove(&sid_clone);
+                    }
+                    return Err(e);
+                }
+                return Ok(sid_clone);
+            }
+
+            #[cfg(not(unix))]
+            {
+                if let Ok(mut shells) = shell_manager.shells.write() {
+                    shells.remove(&sid_clone);
+                }
+                return Err(AppError::Connection(
+                    "Local terminal is only supported on Unix platforms".to_string(),
+                ));
+            }
+        }
+
         // Create the shell channel
         let channel = ssh.with_session(|session, _sftp| {
             // 启用 SSH keepalive，每 30 秒发送一次心跳
@@ -376,4 +456,208 @@ pub async fn check_connection_alive(
     tokio::task::spawn_blocking(move || Ok(crate::ssh::shell::is_alive(&ssh)))
         .await
         .map_err(|e| AppError::Connection(e.to_string()))?
+}
+
+/// Spawn an interactive shell attached to a fresh PTY (local folder mode).
+/// Output is delivered through `on_output`; `on_closed` fires once when the
+/// shell ends and `on_cleanup` removes the session from the manager.
+#[cfg(unix)]
+fn spawn_local_pty(
+    cols: u32,
+    rows: u32,
+    cwd: std::path::PathBuf,
+    write_rx: std::sync::mpsc::Receiver<TerminalMessage>,
+    on_output: impl Fn(Vec<u8>) + Send + 'static,
+    on_closed: impl Fn() + Send + 'static,
+    on_cleanup: impl Fn() + Send + 'static,
+) -> Result<(), AppError> {
+    use std::fs::File;
+    use std::os::unix::io::{AsRawFd, FromRawFd};
+    use std::os::unix::process::CommandExt;
+    use std::process::{Command, Stdio};
+
+    let default_shell = if cfg!(target_os = "macos") { "/bin/zsh" } else { "/bin/bash" };
+    let shell = std::env::var("SHELL")
+        .ok()
+        .filter(|s| !s.trim().is_empty() && std::path::Path::new(s).exists())
+        .unwrap_or_else(|| default_shell.to_string());
+
+    let mut master_fd: libc::c_int = -1;
+    let mut slave_fd: libc::c_int = -1;
+    let mut winsize = libc::winsize {
+        ws_row: rows.max(1) as u16,
+        ws_col: cols.max(1) as u16,
+        ws_xpixel: 0,
+        ws_ypixel: 0,
+    };
+    let rc = unsafe {
+        libc::openpty(
+            &mut master_fd,
+            &mut slave_fd,
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            &mut winsize,
+        )
+    };
+    if rc != 0 || master_fd < 0 || slave_fd < 0 {
+        return Err(AppError::Io(std::io::Error::last_os_error()));
+    }
+    // Take ownership immediately so the descriptors cannot leak on early returns.
+    let master_file = unsafe { File::from_raw_fd(master_fd) };
+    let slave_file = unsafe { File::from_raw_fd(slave_fd) };
+    let writer_file = master_file.try_clone().map_err(AppError::Io)?;
+
+    let stdin = slave_file.try_clone().map_err(AppError::Io)?;
+    let stdout = slave_file.try_clone().map_err(AppError::Io)?;
+    let stderr = slave_file.try_clone().map_err(AppError::Io)?;
+
+    let mut cmd = Command::new(&shell);
+    cmd.arg("-l")
+        .current_dir(&cwd)
+        .stdin(Stdio::from(stdin))
+        .stdout(Stdio::from(stdout))
+        .stderr(Stdio::from(stderr))
+        .env("TERM", "xterm-256color")
+        .env("COLORTERM", "truecolor");
+
+    // Start a new session and adopt the PTY as the controlling terminal.
+    unsafe {
+        cmd.pre_exec(|| {
+            if libc::setsid() == -1 {
+                return Err(std::io::Error::last_os_error());
+            }
+            let _ = libc::ioctl(0, libc::TIOCSCTTY as _, 0);
+            Ok(())
+        });
+    }
+
+    let mut child = cmd.spawn().map_err(AppError::Io)?;
+    // The parent must not keep the slave side open, otherwise EOF never arrives.
+    drop(slave_file);
+
+    // Reader thread: PTY master -> shell-output events.
+    let mut reader = master_file;
+    std::thread::spawn(move || {
+        let mut buf = [0u8; 8192];
+        loop {
+            match reader.read(&mut buf) {
+                Ok(0) => break,
+                Ok(n) => on_output(buf[..n].to_vec()),
+                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+                Err(_) => break,
+            }
+        }
+        on_closed();
+        on_cleanup();
+    });
+
+    // Input thread: keyboard input / resize / close -> PTY master.
+    std::thread::spawn(move || {
+        let mut writer = writer_file;
+        let fd = writer.as_raw_fd();
+        loop {
+            match write_rx.recv_timeout(std::time::Duration::from_millis(250)) {
+                Ok(TerminalMessage::Data(data)) => {
+                    if writer.write_all(&data).is_err() {
+                        break;
+                    }
+                    let _ = writer.flush();
+                }
+                Ok(TerminalMessage::Resize(cols, rows)) => {
+                    let ws = libc::winsize {
+                        ws_row: rows.max(1) as u16,
+                        ws_col: cols.max(1) as u16,
+                        ws_xpixel: 0,
+                        ws_ypixel: 0,
+                    };
+                    unsafe {
+                        libc::ioctl(fd, libc::TIOCSWINSZ, &ws);
+                    }
+                }
+                Ok(TerminalMessage::Close) => {
+                    let _ = child.kill();
+                    break;
+                }
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                    if let Ok(Some(_)) = child.try_wait() {
+                        break;
+                    }
+                }
+                Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
+            }
+        }
+        let _ = child.wait();
+        drop(writer);
+    });
+
+    Ok(())
+}
+
+#[cfg(all(test, unix))]
+mod local_pty_tests {
+    use super::*;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::mpsc::{channel, sync_channel};
+    use std::sync::{Arc, Mutex};
+    use std::time::{Duration, Instant};
+
+    fn wait_until(timeout: Duration, mut predicate: impl FnMut() -> bool) -> bool {
+        let start = Instant::now();
+        while start.elapsed() < timeout {
+            if predicate() {
+                return true;
+            }
+            std::thread::sleep(Duration::from_millis(30));
+        }
+        predicate()
+    }
+
+    #[test]
+    fn local_pty_runs_commands_and_closes() {
+        let output = Arc::new(Mutex::new(Vec::<u8>::new()));
+        let closed = Arc::new(AtomicBool::new(false));
+        let cleaned = Arc::new(AtomicBool::new(false));
+        let (write_tx, write_rx) = sync_channel::<TerminalMessage>(16);
+
+        let out_sink = output.clone();
+        let closed_flag = closed.clone();
+        let cleaned_flag = cleaned.clone();
+
+        spawn_local_pty(
+            80,
+            24,
+            std::env::temp_dir(),
+            write_rx,
+            move |data| out_sink.lock().unwrap().extend_from_slice(&data),
+            move || closed_flag.store(true, Ordering::SeqCst),
+            move || cleaned_flag.store(true, Ordering::SeqCst),
+        )
+        .expect("local pty should start");
+
+        write_tx
+            .try_send(TerminalMessage::Data(b"echo GAP_PTY_READY\n".to_vec()))
+            .unwrap();
+
+        let saw_marker = wait_until(Duration::from_secs(8), || {
+            String::from_utf8_lossy(&output.lock().unwrap()).contains("GAP_PTY_READY")
+        });
+        assert!(saw_marker, "shell output: {:?}", String::from_utf8_lossy(&output.lock().unwrap()));
+
+        // Resize must not crash or close the shell.
+        write_tx.try_send(TerminalMessage::Resize(120, 40)).unwrap();
+        write_tx
+            .try_send(TerminalMessage::Data(b"echo GAP_AFTER_RESIZE\n".to_vec()))
+            .unwrap();
+        let after_resize = wait_until(Duration::from_secs(8), || {
+            String::from_utf8_lossy(&output.lock().unwrap()).contains("GAP_AFTER_RESIZE")
+        });
+        assert!(after_resize);
+
+        write_tx.try_send(TerminalMessage::Close).unwrap();
+        let closed_ok = wait_until(Duration::from_secs(8), || closed.load(Ordering::SeqCst));
+        assert!(closed_ok, "shell-closed should fire after close");
+        let cleaned_ok = wait_until(Duration::from_secs(4), || cleaned.load(Ordering::SeqCst));
+        assert!(cleaned_ok, "session cleanup should run");
+        let _ = channel::<()>();
+    }
 }
