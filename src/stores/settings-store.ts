@@ -1,7 +1,12 @@
 import { create } from 'zustand';
 import { invoke } from '@tauri-apps/api/core';
 import type { AppSettings, EditorSettings, ThemeSettings, KeyboardSettings } from '@/types/settings';
-import { defaultAppSettings } from '@/types/settings';
+import { defaultAppSettings, defaultEditorSettings } from '@/types/settings';
+
+/** Older builds stored this mono stack before Geist Mono was bundled. */
+const LEGACY_MONO_STACK = 'jetbrainsmono,menlo,monaco,couriernew,monospace';
+const normalizeFontStack = (value: string | undefined) =>
+  (value ?? '').replace(/[\s'"]/g, '').toLowerCase();
 
 interface SettingsStore {
   settings: AppSettings;
@@ -59,12 +64,20 @@ export const useSettingsStore = create<SettingsStore>((set, get) => ({
   loadSettings: async () => {
     try {
       const loaded = await invoke<Partial<AppSettings>>('load_settings');
+      // Upgrade the old default font stack to the bundled Geist Mono stack.
+      const loadedFont = normalizeFontStack(loaded.editor?.fontFamily);
+      const upgradeFont = !loadedFont || loadedFont === LEGACY_MONO_STACK;
+
       // Merge with defaults so settings saved by older versions keep working.
       set({
         settings: {
           ...defaultAppSettings,
           ...loaded,
-          editor: { ...defaultAppSettings.editor, ...(loaded.editor ?? {}) },
+          editor: {
+            ...defaultEditorSettings,
+            ...(loaded.editor ?? {}),
+            ...(upgradeFont ? { fontFamily: defaultEditorSettings.fontFamily } : {}),
+          },
           theme: { ...defaultAppSettings.theme, ...(loaded.theme ?? {}) },
           keyboard: { ...defaultAppSettings.keyboard, ...(loaded.keyboard ?? {}) },
         },

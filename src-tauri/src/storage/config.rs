@@ -219,7 +219,7 @@ impl Default for AppSettings {
                 "showLineNumbers": true,
                 "wordWrap": false,
                 "fontSize": 14,
-                "fontFamily": "JetBrainsMono, Menlo, Monaco, \"Courier New\", monospace",
+                "fontFamily": "'Geist Mono Variable', 'JetBrains Mono', Menlo, Monaco, 'Courier New', monospace",
                 "fontWeight": 400,
                 "tabSize": 2,
                 "useSpaces": true,

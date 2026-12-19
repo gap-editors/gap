@@ -165,9 +165,9 @@ export function MonacoEditorWrapper({ tab }: MonacoEditorWrapperProps) {
   if (tab.isLoading) {
     return (
       <div className="flex items-center justify-center h-full text-muted-foreground">
-        <div className="flex items-center gap-2">
-          <div className="w-4 h-4 border-2 border-muted-foreground/30 border-t-muted-foreground rounded-full animate-spin" />
-          <span className="text-sm">Loading file...</span>
+        <div className="flex items-center gap-2.5">
+          <div className="w-4 h-4 border-2 border-primary/20 border-t-primary rounded-full animate-spin" />
+          <span className="text-[13px] font-medium tracking-tight">Loading file...</span>
         </div>
       </div>
     );
@@ -186,7 +186,11 @@ export function MonacoEditorWrapper({ tab }: MonacoEditorWrapperProps) {
         fontSize: settings.fontSize,
         fontFamily: settings.fontFamily,
         fontWeight: String(settings.fontWeight) as any,
+        lineHeight: Math.round(settings.fontSize * 1.65),
+        letterSpacing: 0.2,
         lineNumbers: settings.showLineNumbers ? 'on' : 'off',
+        lineNumbersMinChars: 3,
+        lineDecorationsWidth: 12,
         wordWrap: settings.wordWrap ? 'on' : 'off',
         tabSize: settings.tabSize,
         insertSpaces: settings.useSpaces,
@@ -203,13 +207,20 @@ export function MonacoEditorWrapper({ tab }: MonacoEditorWrapperProps) {
         automaticLayout: true,
         readOnly: tab.isReadOnly,
         renderLineHighlight: 'all',
+        renderWhitespace: 'selection',
+        matchBrackets: 'always',
+        cursorSurroundingLines: 2,
         bracketPairColorization: { enabled: true },
-        guides: { bracketPairs: true, indentation: true },
-        padding: { top: 12, bottom: 12 },
+        guides: { bracketPairs: true, indentation: true, highlightActiveIndentation: true },
+        folding: true,
+        showFoldingControls: 'mouseover',
+        stickyScroll: { enabled: true, maxLineCount: 3 },
+        padding: { top: 14, bottom: 14 },
         smoothScrolling: true,
         cursorBlinking: 'smooth',
         cursorSmoothCaretAnimation: 'on',
         fontLigatures: true,
+        overviewRulerLanes: 0,
         overviewRulerBorder: false,
         hideCursorInOverviewRuler: true,
         glyphMargin: false,
