@@ -2,6 +2,7 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 @import "@fontsource-variable/geist";
+@import "@fontsource-variable/geist-mono";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -204,6 +205,7 @@
   --radius-xl: calc(var(--radius) + 4px);
   --font-heading: var(--font-sans);
   --font-sans: 'Geist Variable', sans-serif;
+  --font-mono: 'Geist Mono Variable', 'JetBrains Mono', Menlo, Monaco, 'Courier New', monospace;
   --radius-2xl: calc(var(--radius) * 1.8);
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
@@ -404,20 +406,7 @@
   }
 }
 
-/* Monaco editor overrides — uses theme-aware CSS variables */
-.dark .monaco-editor .margin,
-.dark .monaco-editor,
-.dark .monaco-editor-background,
-.dark .monaco-editor .inputarea.ime-input {
-  background-color: oklch(0.168 0.014 var(--accent-hue)) !important;
-}
-
-.light .monaco-editor .margin,
-.light .monaco-editor,
-.light .monaco-editor-background,
-.light .monaco-editor .inputarea.ime-input {
-  background-color: oklch(0.985 0.004 265) !important;
-}
+/* Monaco paints its own theme backgrounds (gap-dark/gap-light/One Dark/One Light/Dracula). */
 
 /* Monaco editor search result line highlight */
 .monaco-editor .highlighted-search-line {
@@ -434,14 +423,11 @@
 
 /* xterm.js overrides */
 .xterm {
-  padding: 6px 10px;
+  padding: 8px 12px;
+  letter-spacing: 0.01em;
 }
 
-/* Override xterm-viewport's hardcoded #000 background */
-.dark .xterm .xterm-viewport {
-  background-color: oklch(0.168 0.014 var(--accent-hue)) !important;
-}
-
-.light .xterm .xterm-viewport {
-  background-color: oklch(0.985 0.004 265) !important;
+/* Match the viewport to the active terminal palette (set by TerminalTab via --term-bg) */
+.xterm .xterm-viewport {
+  background-color: var(--term-bg, #0c0f15) !important;
 }

@@ -58,8 +58,18 @@ export const useSettingsStore = create<SettingsStore>((set, get) => ({
 
   loadSettings: async () => {
     try {
-      const settings = await invoke<AppSettings>('load_settings');
-      set({ settings, isLoaded: true });
+      const loaded = await invoke<Partial<AppSettings>>('load_settings');
+      // Merge with defaults so settings saved by older versions keep working.
+      set({
+        settings: {
+          ...defaultAppSettings,
+          ...loaded,
+          editor: { ...defaultAppSettings.editor, ...(loaded.editor ?? {}) },
+          theme: { ...defaultAppSettings.theme, ...(loaded.theme ?? {}) },
+          keyboard: { ...defaultAppSettings.keyboard, ...(loaded.keyboard ?? {}) },
+        },
+        isLoaded: true,
+      });
     } catch {
       set({ isLoaded: true });
     }

@@ -12,6 +12,7 @@ import { Switch } from '@/components/ui/switch';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useSettingsStore } from '@/stores/settings-store';
 import { ACCENT_COLOR_PRESETS } from '@/types/settings';
+import { EDITOR_THEMES, type EditorThemeMeta, type EditorThemePreview } from '@/lib/editor-themes';
 import { Moon, Sun, Monitor, Check, Palette, Keyboard, PenLine, SlidersHorizontal } from 'lucide-react';
 import { cn, isMacPlatform, modKeyLabel } from '@/lib/utils';
 import { useEffect, useState } from 'react';
@@ -220,6 +221,44 @@ export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
                 </div>
               </div>
 
+              {/* Code Editor Theme Selector */}
+              <div className="rounded-xl border border-border/60 bg-background/40 p-4 grid gap-3">
+                <div className="space-y-1">
+                  <Label className="text-[13px] font-medium">Editor Theme</Label>
+                  <p className="text-[11px] text-muted-foreground/80">Syntax colours for the code editor and terminal</p>
+                </div>
+                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                  {EDITOR_THEMES.map((theme) => {
+                    const selected = (settings.theme.editorTheme ?? 'auto') === theme.id;
+                    return (
+                      <button
+                        key={theme.id}
+                        type="button"
+                        aria-pressed={selected}
+                        onClick={() => updateThemeSettings({ editorTheme: theme.id })}
+                        className={cn(
+                          'group relative flex flex-col gap-2 rounded-xl border-2 p-2.5 text-left transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50',
+                          selected
+                            ? 'border-primary/70 bg-primary/[0.06] shadow-[0_8px_24px_-18px_var(--glow)]'
+                            : 'border-border/70 bg-background/30 hover:border-border hover:bg-accent/40'
+                        )}
+                      >
+                        {selected && (
+                          <span className="absolute right-1.5 top-1.5 z-10 grid h-4 w-4 place-items-center rounded-full bg-primary text-primary-foreground shadow-sm animate-in zoom-in-50 fade-in-0 duration-150">
+                            <Check className="w-2.5 h-2.5" strokeWidth={3} />
+                          </span>
+                        )}
+                        <ThemePreview theme={theme} />
+                        <div className="px-0.5 min-w-0">
+                          <div className="text-[12px] font-medium text-foreground truncate">{theme.name}</div>
+                          <div className="text-[10px] text-muted-foreground truncate mt-0.5">{theme.description}</div>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
               {/* Accent Color Selector */}
               <div className="rounded-xl border border-border/60 bg-background/40 p-4 grid gap-3">
                 <div className="space-y-1">
@@ -313,6 +352,46 @@ export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
         </Tabs>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** Miniature syntax-coloured preview for an editor theme card. */
+function ThemePreview({ theme }: { theme: EditorThemeMeta }) {
+  const renderSwatch = (p: EditorThemePreview) => (
+    <div
+      className="flex-1 min-w-0 rounded-md p-1.5 flex flex-col justify-center gap-1"
+      style={{ background: p.background }}
+    >
+      <div className="flex items-center gap-1">
+        <span className="h-1 w-2 rounded-full shrink-0" style={{ background: p.comment }} />
+        <span className="h-1 w-3.5 rounded-full shrink-0" style={{ background: p.keyword }} />
+        <span className="h-1 w-4 rounded-full shrink-0" style={{ background: p.function }} />
+      </div>
+      <div className="flex items-center gap-1">
+        <span className="h-1 w-2 rounded-full shrink-0" style={{ background: p.type }} />
+        <span className="h-1 w-5 rounded-full shrink-0" style={{ background: p.string }} />
+        <span className="h-1 w-1.5 rounded-full shrink-0" style={{ background: p.number }} />
+      </div>
+      <div className="flex items-center gap-1">
+        <span className="h-1 w-3 rounded-full shrink-0" style={{ background: p.foreground, opacity: 0.5 }} />
+        <span className="h-1 w-3.5 rounded-full shrink-0" style={{ background: p.keyword }} />
+      </div>
+    </div>
+  );
+
+  if (theme.id === 'auto' && theme.lightPreview) {
+    return (
+      <div className="flex h-[46px] gap-1 rounded-lg overflow-hidden ring-1 ring-inset ring-black/10 dark:ring-white/[0.08]">
+        {renderSwatch(theme.preview)}
+        {renderSwatch(theme.lightPreview)}
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex h-[46px] rounded-lg overflow-hidden ring-1 ring-inset ring-black/10 dark:ring-white/[0.08]">
+      {renderSwatch(theme.preview)}
+    </div>
   );
 }
 

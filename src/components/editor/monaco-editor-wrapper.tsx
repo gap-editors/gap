@@ -1,9 +1,11 @@
 import { useRef, useCallback, useEffect, useState } from 'react';
-import Editor, { type OnMount } from '@monaco-editor/react';
+import Editor, { type BeforeMount, type OnMount } from '@monaco-editor/react';
 import { useEditorStore } from '@/stores/editor-store';
 import { useSettingsStore } from '@/stores/settings-store';
 import { useLayoutStore } from '@/stores/layout-store';
 import { useSearchStore } from '@/stores/search-store';
+import { configureMonaco } from '@/lib/monaco-setup';
+import { resolveMonacoTheme } from '@/lib/editor-themes';
 import type { EditorTab } from '@/types/editor';
 
 // Resolve themeMode to effective dark/light, listening for system changes
@@ -47,6 +49,7 @@ export function MonacoEditorWrapper({ tab }: MonacoEditorWrapperProps) {
   const updateTabContent = useEditorStore((s) => s.updateTabContent);
   const updateCursorPosition = useEditorStore((s) => s.updateCursorPosition);
   const settings = useSettingsStore((s) => s.settings.editor);
+  const editorTheme = useSettingsStore((s) => s.settings.theme.editorTheme);
   const activePanel = useLayoutStore((s) => s.activePanel);
   const searchHighlight = useSearchStore((s) => s.searchHighlight);
   const setSearchHighlight = useSearchStore((s) => s.setSearchHighlight);
@@ -151,6 +154,14 @@ export function MonacoEditorWrapper({ tab }: MonacoEditorWrapperProps) {
     [tab.id, updateTabContent]
   );
 
+  // Register Gap themes, language services and snippets once before first mount.
+  const handleBeforeMount: BeforeMount = useCallback(
+    (monaco) => {
+      configureMonaco(monaco);
+    },
+    []
+  );
+
   if (tab.isLoading) {
     return (
       <div className="flex items-center justify-center h-full text-muted-foreground">
@@ -166,9 +177,10 @@ export function MonacoEditorWrapper({ tab }: MonacoEditorWrapperProps) {
     <Editor
       height="100%"
       language={tab.language || 'plaintext'}
-      theme={effectiveTheme === 'dark' ? 'vs-dark' : 'light'}
+      theme={resolveMonacoTheme(editorTheme, effectiveTheme)}
       value={tab.content ?? ''}
       onChange={handleChange}
+      beforeMount={handleBeforeMount}
       onMount={handleEditorMount}
       options={{
         fontSize: settings.fontSize,
@@ -179,6 +191,13 @@ export function MonacoEditorWrapper({ tab }: MonacoEditorWrapperProps) {
         tabSize: settings.tabSize,
         insertSpaces: settings.useSpaces,
         autoIndent: settings.autoIndent ? 'full' : 'none',
+        autoClosingBrackets: settings.autoCompleteBrackets ? 'languageDefined' : 'never',
+        autoClosingQuotes: settings.autoCompleteQuotes ? 'languageDefined' : 'never',
+        quickSuggestions: { other: 'on', comments: 'off', strings: 'off' },
+        suggestOnTriggerCharacters: true,
+        snippetSuggestions: 'top',
+        tabCompletion: 'on',
+        acceptSuggestionOnEnter: 'on',
         minimap: { enabled: false },
         scrollBeyondLastLine: false,
         automaticLayout: true,

@@ -1,4 +1,4 @@
-import { useRef, useEffect, useState, useCallback } from 'react';
+import { useRef, useEffect, useState, useCallback, type CSSProperties } from 'react';
 import { Terminal as XTerm } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import { WebLinksAddon } from '@xterm/addon-web-links';
@@ -48,6 +48,7 @@ export function TerminalTab({ session, isActive }: TerminalTabProps) {
   const { writeToSession, resizeSession, registerDataCallback, unregisterDataCallback } =
     useTerminalStore();
   const effectiveTheme = useEffectiveTheme();
+  const editorTheme = useSettingsStore((s) => s.settings.theme.editorTheme);
 
   const tryFit = useCallback(() => {
     try { fitAddonRef.current?.fit(); } catch {}
@@ -58,7 +59,7 @@ export function TerminalTab({ session, isActive }: TerminalTabProps) {
     if (!terminalRef.current || xtermRef.current) return;
 
     const xterm = new XTerm({
-      theme: getTerminalTheme(effectiveTheme),
+      theme: getTerminalTheme(effectiveTheme, editorTheme),
       fontFamily: defaultTerminalSettings.fontFamily,
       fontSize: defaultTerminalSettings.fontSize,
       cursorBlink: defaultTerminalSettings.cursorBlink,
@@ -102,12 +103,12 @@ export function TerminalTab({ session, isActive }: TerminalTabProps) {
     const xterm = xtermRef.current;
     if (!xterm) return;
 
-    const theme = getTerminalTheme(effectiveTheme);
+    const theme = getTerminalTheme(effectiveTheme, editorTheme);
     xterm.options.theme = { ...theme };
     // Force canvas repaint after theme change
     xterm.refresh(0, xterm.rows - 1);
     tryFit();
-  }, [effectiveTheme, tryFit]);
+  }, [effectiveTheme, editorTheme, tryFit]);
 
   // Fit + focus when becoming active
   useEffect(() => {
@@ -126,12 +127,17 @@ export function TerminalTab({ session, isActive }: TerminalTabProps) {
   }, [isActive, tryFit]);
 
   // Get the background color matching current theme for seamless edge
-  const themeBg = getTerminalTheme(effectiveTheme).background;
+  const themeBg = getTerminalTheme(effectiveTheme, editorTheme).background;
+  const wrapperStyle = {
+    display: isActive ? 'block' : 'none',
+    backgroundColor: themeBg,
+    '--term-bg': themeBg,
+  } as CSSProperties;
 
   return (
     <div
       className="h-full w-full"
-      style={{ display: isActive ? 'block' : 'none', backgroundColor: themeBg }}
+      style={wrapperStyle}
       onClick={() => xtermRef.current?.focus()}
     >
       <div ref={terminalRef} className="h-full w-full p-1" />

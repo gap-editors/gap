@@ -32,9 +32,13 @@ export const ACCENT_COLOR_PRESETS: AccentColorPreset[] = [
 
 export type ThemeMode = 'dark' | 'light' | 'system';
 
+/** Code editor colour themes. `auto` follows the active app theme. */
+export type EditorThemeId = 'auto' | 'atom-one-dark' | 'atom-one-light' | 'dracula';
+
 export interface ThemeSettings {
   themeMode: ThemeMode;
   accentColor: string; // accent color name, e.g. 'blue', 'green', etc.
+  editorTheme: EditorThemeId;
 }
 
 export interface KeyboardSettings {
@@ -49,11 +53,14 @@ export interface AppSettings {
   showStatusBar: boolean;
 }
 
+export const MONO_FONT_STACK =
+  "'Geist Mono Variable', 'JetBrains Mono', Menlo, Monaco, 'Courier New', monospace";
+
 export const defaultEditorSettings: EditorSettings = {
   showLineNumbers: true,
   wordWrap: false,
   fontSize: 14,
-  fontFamily: 'JetBrainsMono, Menlo, Monaco, "Courier New", monospace',
+  fontFamily: MONO_FONT_STACK,
   fontWeight: 400,
   tabSize: 2,
   useSpaces: true,
@@ -68,6 +75,7 @@ export const defaultEditorSettings: EditorSettings = {
 export const defaultThemeSettings: ThemeSettings = {
   themeMode: 'dark',
   accentColor: 'blue',
+  editorTheme: 'auto',
 };
 
 export const defaultKeyboardSettings: KeyboardSettings = {

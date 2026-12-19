@@ -1,6 +1,7 @@
 import { useConnectionStore } from '@/stores/connection-store';
 import { useEditorStore } from '@/stores/editor-store';
 import { Badge } from '@/components/ui/badge';
+import { getLanguageLabel } from '@/lib/languages';
 import { Save } from 'lucide-react';
 
 export function StatusBar() {
@@ -51,7 +52,7 @@ export function StatusBar() {
         <div className="flex items-center gap-3.5">
           {activeTab.language && (
             <Badge variant="secondary" className="h-[18px] text-[10px] px-1.5 py-0 rounded font-medium">
-              {activeTab.language}
+              {getLanguageLabel(activeTab.language)}
             </Badge>
           )}
           {activeTab.isModified && (

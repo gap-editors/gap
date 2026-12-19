@@ -3,6 +3,7 @@ import { invoke } from '@tauri-apps/api/core';
 import type { EditorTab } from '@/types/editor';
 import { useConnectionStore } from './connection-store';
 import { useRecentFilesStore } from './recent-files-store';
+import { detectLanguage } from '@/lib/languages';
 
 // Maximum file size to load (10MB)
 const MAX_FILE_SIZE = 10 * 1024 * 1024;
@@ -140,7 +141,7 @@ function processPrefetchQueue(): void {
     }>('open_remote_file', { path: filePath, maxSize: MAX_PREFETCH_SIZE })
       .then((result) => {
         if (result.content && result.isText) {
-          const language = getLanguageFromPath(filePath);
+          const language = detectLanguage(filePath);
           contentCache.set(filePath, result.content, language, result.size);
         }
       })
@@ -357,7 +358,7 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
 
       if (!get().loadingTabs.has(id)) return;
 
-      const language = getLanguageFromPath(filePath);
+      const language = detectLanguage(filePath);
 
       if (result.tooLarge) {
         const sizeMB = (result.size / (1024 * 1024)).toFixed(2);
@@ -689,53 +690,4 @@ async function addRecentFile(filePath: string, fileName: string) {
       );
     }
   }
-}
-
-function getLanguageFromPath(path: string): string {
-  const ext = path.split('.').pop()?.toLowerCase() ?? '';
-  const map: Record<string, string> = {
-    js: 'javascript',
-    jsx: 'javascript',
-    ts: 'typescript',
-    tsx: 'typescript',
-    json: 'json',
-    html: 'html',
-    htm: 'html',
-    css: 'css',
-    scss: 'scss',
-    less: 'less',
-    py: 'python',
-    rb: 'ruby',
-    go: 'go',
-    rs: 'rust',
-    java: 'java',
-    cpp: 'cpp',
-    c: 'c',
-    h: 'c',
-    hpp: 'cpp',
-    cs: 'csharp',
-    php: 'php',
-    swift: 'swift',
-    kt: 'kotlin',
-    yaml: 'yaml',
-    yml: 'yaml',
-    xml: 'xml',
-    md: 'markdown',
-    sql: 'sql',
-    sh: 'shell',
-    bash: 'shell',
-    zsh: 'shell',
-    dockerfile: 'dockerfile',
-    makefile: 'makefile',
-    toml: 'ini',
-    ini: 'ini',
-    cfg: 'ini',
-    conf: 'ini',
-    dart: 'dart',
-    lua: 'lua',
-    r: 'r',
-    vue: 'html',
-    svelte: 'html',
-  };
-  return map[ext] ?? 'plaintext';
 }
