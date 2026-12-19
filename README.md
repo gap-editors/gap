@@ -42,8 +42,10 @@ CI builds and verifies all desktop targets natively:
   sudo apt-get install -y \
     libwebkit2gtk-4.1-dev build-essential curl wget file \
     libxdo-dev libssl-dev libayatana-appindicator3-dev \
-    librsvg2-dev patchelf
+    librsvg2-dev patchelf xdg-utils
   ```
+
+`xdg-utils` provides `/usr/bin/xdg-open`, which Tauri's AppImage bundler copies into the bundle.
 - **Windows**: Visual Studio C++ Build Tools and WebView2 runtime
 
 Dependency build scripts are pre-approved in `pnpm-workspace.yaml`, so `pnpm install --frozen-lockfile` runs cleanly without interactive prompts.
@@ -96,7 +98,7 @@ pnpm tauri build --target x86_64-pc-windows-msvc
 
 - **Build validation** (branch pushes, PRs, manual dispatch): builds **5 desktop targets** in parallel — Windows x64, Linux x64, Linux arm64, macOS arm64 and macOS Intel — each on a native runner with an explicit Rust target. Uses Node 22, pnpm 12.30.1 with lockfile caching, `pnpm install --frozen-lockfile`, Rust target setup, `Swatinem/rust-cache`, Tauri v2 Linux dependencies and `tauri-apps/tauri-action`. No mobile/Android jobs or Android SDK setup are included.
 - **Release publishing** (push a `v*` tag):
-  1. `Prepare release` verifies the tag matches the version in `src-tauri/tauri.conf.json`, `package.json` and `src-tauri/Cargo.toml`, then creates (or reuses) a **draft** GitHub Release.
+  1. `Prepare release` verifies the tag matches the version in `src-tauri/tauri.conf.json`, `package.json` and `src-tauri/Cargo.toml`, then creates a fresh **draft** GitHub Release (any leftover draft from a failed attempt is removed first; an already published release is reused).
   2. All five native builds upload their bundles to that draft release by `releaseId` — avoiding the race where matrix jobs try to create the same release concurrently.
   3. `Publish release` sets the release live **only after every platform build succeeds**. If any build fails, the release stays a draft and can be fixed and re-run safely.
 

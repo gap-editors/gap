@@ -50,15 +50,21 @@ jobs:
             exit 1
           fi
 
-          # Reuse an existing release for this tag (idempotent re-runs / retries).
+          # Reuse a published release for this tag; otherwise clean up any old
+          # draft (from a failed/previous run) and create a fresh draft so assets
+          # can never race with leftover uploads.
           release_id="$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${TAG_NAME}" --jq '.id' 2>/dev/null || true)"
-          if [ -z "$release_id" ]; then
+          if [ -n "$release_id" ]; then
+            echo "Reusing published release $release_id for $TAG_NAME"
+          else
             # Draft releases cannot be fetched by tag, so scan the release list.
-            release_id="$(gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/releases?per_page=100" \
-              | jq -r --arg tag "$TAG_NAME" 'add | map(select(.tag_name == $tag)) | .[0].id // empty')"
-          fi
+            draft_id="$(gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/releases?per_page=100" \
+              | jq -r --arg tag "$TAG_NAME" 'add | map(select(.tag_name == $tag and .draft == true)) | .[0].id // empty')"
+            if [ -n "$draft_id" ]; then
+              echo "Removing previous draft release $draft_id for a clean rebuild"
+              gh api -X DELETE "repos/${GITHUB_REPOSITORY}/releases/${draft_id}"
+            fi
 
-          if [ -z "$release_id" ]; then
             body="$(printf 'Desktop release **Gap %s**.\n\n### Downloads\n- **Windows x64**: `.msi` or NSIS `-setup.exe`\n- **Linux x64 / arm64**: `.deb`, `.rpm`, `.AppImage`\n- **macOS arm64 / Intel**: `.dmg` (macOS 11+ Apple Silicon, macOS 10.15+ Intel)\n\n> Builds are unsigned; macOS may require right-click -> Open and Windows may show a SmartScreen prompt.' "$TAG_NAME")"
             release_id="$(gh api -X POST "repos/${GITHUB_REPOSITORY}/releases" \
               -f tag_name="$TAG_NAME" \
@@ -69,8 +75,6 @@ jobs:
               -F generate_release_notes=true \
               --jq '.id')"
             echo "Created draft release $release_id for $TAG_NAME"
-          else
-            echo "Reusing release $release_id for $TAG_NAME"
           fi
 
           echo "release_id=$release_id" >> "$GITHUB_OUTPUT"
@@ -136,6 +140,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
+          # xdg-utils provides /usr/bin/xdg-open, required when bundling AppImage.
           sudo apt-get install -y \
             libwebkit2gtk-4.1-dev \
             build-essential \
@@ -146,7 +151,8 @@ jobs:
             libssl-dev \
             libayatana-appindicator3-dev \
             librsvg2-dev \
-            patchelf
+            patchelf \
+            xdg-utils
 
       - name: Install frontend dependencies
         run: pnpm install --frozen-lockfile
