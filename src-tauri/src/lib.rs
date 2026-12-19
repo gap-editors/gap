@@ -1,6 +1,7 @@
 mod commands;
 mod error;
 mod local_fs;
+mod lsp;
 mod ssh;
 mod storage;
 
@@ -12,6 +13,7 @@ use tauri::{
 };
 
 use commands::terminal::ShellManager;
+use lsp::LspManager;
 use ssh::client::SSHState;
 use storage::config::StorageState;
 
@@ -19,6 +21,7 @@ pub struct AppState {
     pub ssh: Arc<SSHState>,
     pub storage: Arc<StorageState>,
     pub shell_manager: Arc<ShellManager>,
+    pub lsp: Arc<LspManager>,
 }
 
 // Menu item IDs
@@ -118,6 +121,7 @@ pub fn run() {
             ssh: Arc::new(SSHState::new()),
             storage: Arc::new(StorageState::new()),
             shell_manager: Arc::new(ShellManager::new()),
+            lsp: Arc::new(LspManager::new()),
         })
         .setup(|app| {
             let app_data_dir = app
@@ -178,6 +182,10 @@ pub fn run() {
             commands::terminal::execute_command,
             commands::terminal::execute_command_in_dir,
             commands::terminal::check_connection_alive,
+            // Language Server commands
+            commands::lsp::lsp_start,
+            commands::lsp::lsp_send,
+            commands::lsp::lsp_stop,
             // Storage commands
             commands::storage::save_connection,
             commands::storage::load_connections,

@@ -47,11 +47,19 @@ export interface KeyboardSettings {
   openSettingsShortcut: string;
 }
 
+export interface LanguageServerSettings {
+  enabled: boolean;
+  preset: string;
+  command: string;
+  args: string;
+}
+
 export interface AppSettings {
   editor: EditorSettings;
   theme: ThemeSettings;
   keyboard: KeyboardSettings;
   showStatusBar: boolean;
+  languageServer: LanguageServerSettings;
 }
 
 export const MONO_FONT_STACK =
@@ -85,9 +93,17 @@ export const defaultKeyboardSettings: KeyboardSettings = {
   openSettingsShortcut: 'cmd+,',
 };
 
+export const defaultLanguageServerSettings: LanguageServerSettings = {
+  enabled: false,
+  preset: 'clangd',
+  command: 'clangd',
+  args: '',
+};
+
 export const defaultAppSettings: AppSettings = {
   editor: defaultEditorSettings,
   theme: defaultThemeSettings,
   keyboard: defaultKeyboardSettings,
   showStatusBar: true,
+  languageServer: defaultLanguageServerSettings,
 };

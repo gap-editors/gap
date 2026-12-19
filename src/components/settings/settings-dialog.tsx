@@ -13,7 +13,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { useSettingsStore } from '@/stores/settings-store';
 import { ACCENT_COLOR_PRESETS } from '@/types/settings';
 import { EDITOR_THEMES, type EditorThemeMeta, type EditorThemePreview } from '@/lib/editor-themes';
-import { Moon, Sun, Monitor, Check, Palette, Keyboard, PenLine, SlidersHorizontal } from 'lucide-react';
+import { LSP_SERVER_PRESETS } from '@/lib/lsp-client';
+import { useLspStore, retryLsp } from '@/stores/lsp-store';
+import { Moon, Sun, Monitor, Check, Palette, Keyboard, Languages, PenLine, SlidersHorizontal, RefreshCw } from 'lucide-react';
 import { cn, isMacPlatform, modKeyLabel } from '@/lib/utils';
 import { useEffect, useState } from 'react';
 
@@ -26,8 +28,16 @@ const tabTriggerClass =
   "h-10 flex-none rounded-none px-3.5 text-[13px] font-medium text-muted-foreground hover:text-foreground data-active:text-foreground group-data-horizontal/tabs:after:bottom-[-1px] group-data-horizontal/tabs:after:h-[2px] group-data-horizontal/tabs:after:bg-primary group-data-horizontal/tabs:after:shadow-[0_0_10px_var(--glow)] transition-colors";
 
 export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
-  const { settings, updateEditorSettings, updateThemeSettings, updateKeyboardSettings } =
-    useSettingsStore();
+  const {
+    settings,
+    updateEditorSettings,
+    updateThemeSettings,
+    updateKeyboardSettings,
+    updateLanguageServerSettings,
+  } = useSettingsStore();
+  const lspStatus = useLspStore((s) => s.status);
+  const lspError = useLspStore((s) => s.error);
+  const lspLabel = useLspStore((s) => s.serverLabel);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -56,6 +66,10 @@ export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
             <TabsTrigger value="theme" className={tabTriggerClass}>
               <Palette className="w-3.5 h-3.5" />
               Theme
+            </TabsTrigger>
+            <TabsTrigger value="language" className={tabTriggerClass}>
+              <Languages className="w-3.5 h-3.5" />
+              Language
             </TabsTrigger>
             <TabsTrigger value="keyboard" className={tabTriggerClass}>
               <Keyboard className="w-3.5 h-3.5" />
@@ -311,6 +325,139 @@ export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
                   })}
                 </div>
               </div>
+            </div>
+          </TabsContent>
+
+          <TabsContent value="language" className="flex-1 overflow-y-auto px-6 py-5 mt-0">
+            <div className="grid gap-5">
+              <div className="rounded-xl border border-border/60 bg-background/40 px-4 divide-y divide-border/50">
+                <SettingSwitch
+                  label="Enable Language Server (LSP)"
+                  description="Optional: connect an external language server for diagnostics, hover, completion and go-to-definition. Off by default."
+                  checked={settings.languageServer.enabled}
+                  onCheckedChange={(v) => updateLanguageServerSettings({ enabled: v })}
+                />
+              </div>
+
+              <div
+                className={cn(
+                  'rounded-xl border border-border/60 bg-background/40 p-4 grid gap-4 transition-opacity duration-200',
+                  !settings.languageServer.enabled && 'opacity-60'
+                )}
+              >
+                <div className="grid gap-2">
+                  <Label>Server Preset</Label>
+                  <Select
+                    value={settings.languageServer.preset}
+                    onValueChange={(v) => {
+                      const preset = LSP_SERVER_PRESETS.find((p) => p.id === v);
+                      if (!preset) return;
+                      updateLanguageServerSettings({
+                        preset: preset.id,
+                        command: preset.id === 'custom' ? settings.languageServer.command : preset.command,
+                        args: preset.id === 'custom' ? settings.languageServer.args : preset.args,
+                      });
+                    }}
+                  >
+                    <SelectTrigger className="bg-background border-border w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {LSP_SERVER_PRESETS.map((preset) => (
+                        <SelectItem key={preset.id} value={preset.id}>
+                          {preset.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <p className="text-[11px] leading-relaxed text-muted-foreground/70">
+                    {LSP_SERVER_PRESETS.find((p) => p.id === settings.languageServer.preset)?.description}
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="grid gap-2">
+                    <Label htmlFor="lsp-command">Command</Label>
+                    <Input
+                      id="lsp-command"
+                      value={settings.languageServer.command}
+                      onChange={(e) => updateLanguageServerSettings({ command: e.target.value, preset: 'custom' })}
+                      placeholder="clangd"
+                      spellCheck={false}
+                      autoComplete="off"
+                      className="bg-background border-border font-mono text-xs"
+                    />
+                  </div>
+                  <div className="grid gap-2">
+                    <Label htmlFor="lsp-args">Arguments</Label>
+                    <Input
+                      id="lsp-args"
+                      value={settings.languageServer.args}
+                      onChange={(e) => updateLanguageServerSettings({ args: e.target.value, preset: 'custom' })}
+                      placeholder="--stdio"
+                      spellCheck={false}
+                      autoComplete="off"
+                      className="bg-background border-border font-mono text-xs"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex items-start gap-2.5 rounded-lg border border-border/60 bg-secondary/30 px-3 py-2.5">
+                  <span
+                    className={cn(
+                      'mt-1 h-1.5 w-1.5 shrink-0 rounded-full',
+                      lspStatus === 'ready' && 'bg-emerald-400',
+                      lspStatus === 'starting' && 'bg-amber-400 animate-pulse',
+                      lspStatus === 'error' && 'bg-red-400',
+                      lspStatus === 'unsupported' && 'bg-muted-foreground/40',
+                      lspStatus === 'off' && 'bg-muted-foreground/30'
+                    )}
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-medium text-foreground">
+                        {lspStatus === 'ready'
+                          ? 'Connected'
+                          : lspStatus === 'starting'
+                            ? 'Starting server...'
+                            : lspStatus === 'error'
+                              ? 'Language server error'
+                              : lspStatus === 'unsupported'
+                                ? 'Waiting for a local folder'
+                                : 'Disabled'}
+                      </span>
+                      {lspStatus === 'error' && (
+                        <button
+                          type="button"
+                          onClick={retryLsp}
+                          className="inline-flex items-center gap-1 text-[11px] font-medium text-primary hover:text-primary/80 cursor-pointer"
+                        >
+                          <RefreshCw className="w-3 h-3" />
+                          Retry
+                        </button>
+                      )}
+                    </div>
+                    <p className="mt-0.5 break-words text-[11px] leading-relaxed text-muted-foreground/75">
+                      {lspStatus === 'error'
+                        ? lspError
+                        : lspStatus === 'ready'
+                          ? `${lspLabel} · local folders only`
+                          : lspStatus === 'starting'
+                            ? lspLabel
+                            : lspStatus === 'unsupported'
+                              ? lspError
+                              : 'External LSP servers run for local folders (Open Local Folder); remote SSH keeps built-in highlighting.'}
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <p className="px-1 text-[11px] leading-relaxed text-muted-foreground/60">
+                Language servers run on this computer for locally opened folders. Install the server first
+                (for example <span className="font-mono text-muted-foreground">clangd</span> or{' '}
+                <span className="font-mono text-muted-foreground">typescript-language-server</span>).
+                Disabled by default so no diagnostics appear unless you opt in.
+              </p>
             </div>
           </TabsContent>
 

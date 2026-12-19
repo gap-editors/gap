@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { invoke } from '@tauri-apps/api/core';
-import type { AppSettings, EditorSettings, ThemeSettings, KeyboardSettings } from '@/types/settings';
-import { defaultAppSettings, defaultEditorSettings } from '@/types/settings';
+import type { AppSettings, EditorSettings, ThemeSettings, KeyboardSettings, LanguageServerSettings } from '@/types/settings';
+import { defaultAppSettings, defaultEditorSettings, defaultLanguageServerSettings } from '@/types/settings';
 
 /** Older builds stored this mono stack before Geist Mono was bundled. */
 const LEGACY_MONO_STACK = 'jetbrainsmono,menlo,monaco,couriernew,monospace';
@@ -15,6 +15,7 @@ interface SettingsStore {
   updateEditorSettings: (editor: Partial<EditorSettings>) => void;
   updateThemeSettings: (theme: Partial<ThemeSettings>) => void;
   updateKeyboardSettings: (keyboard: Partial<KeyboardSettings>) => void;
+  updateLanguageServerSettings: (server: Partial<LanguageServerSettings>) => void;
   loadSettings: () => Promise<void>;
 }
 
@@ -61,6 +62,16 @@ export const useSettingsStore = create<SettingsStore>((set, get) => ({
     debouncedSave(get().settings);
   },
 
+  updateLanguageServerSettings: (server: Partial<LanguageServerSettings>) => {
+    set((state) => ({
+      settings: {
+        ...state.settings,
+        languageServer: { ...state.settings.languageServer, ...server },
+      },
+    }));
+    debouncedSave(get().settings);
+  },
+
   loadSettings: async () => {
     try {
       const loaded = await invoke<Partial<AppSettings>>('load_settings');
@@ -80,6 +91,7 @@ export const useSettingsStore = create<SettingsStore>((set, get) => ({
           },
           theme: { ...defaultAppSettings.theme, ...(loaded.theme ?? {}) },
           keyboard: { ...defaultAppSettings.keyboard, ...(loaded.keyboard ?? {}) },
+          languageServer: { ...defaultLanguageServerSettings, ...(loaded.languageServer ?? {}) },
         },
         isLoaded: true,
       });

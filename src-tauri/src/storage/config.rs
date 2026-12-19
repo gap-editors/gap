@@ -247,7 +247,13 @@ impl Default for AppSettings {
                 "enableShortcuts": true,
                 "openSettingsShortcut": "cmd+,"
             },
-            "showStatusBar": true
+            "showStatusBar": true,
+            "languageServer": {
+                "enabled": false,
+                "preset": "clangd",
+                "command": "clangd",
+                "args": ""
+            }
         }))
     }
 }

@@ -1,7 +1,10 @@
 import { useConnectionStore } from '@/stores/connection-store';
 import { useEditorStore } from '@/stores/editor-store';
+import { useSettingsStore } from '@/stores/settings-store';
+import { useLspStore, retryLsp } from '@/stores/lsp-store';
 import { Badge } from '@/components/ui/badge';
 import { getLanguageLabel } from '@/lib/languages';
+import { cn } from '@/lib/utils';
 import { Save } from 'lucide-react';
 
 export function StatusBar() {
@@ -9,7 +12,20 @@ export function StatusBar() {
   const tabs = useEditorStore((s) => s.tabs);
   const activeTabId = useEditorStore((s) => s.activeTabId);
   const saveCurrentFile = useEditorStore((s) => s.saveCurrentFile);
+  const lspEnabled = useSettingsStore((s) => s.settings.languageServer.enabled);
+  const lspStatus = useLspStore((s) => s.status);
+  const lspError = useLspStore((s) => s.error);
+  const lspLabel = useLspStore((s) => s.serverLabel);
   const activeTab = tabs.find((t) => t.id === activeTabId);
+
+  const lspTitle =
+    lspStatus === 'ready'
+      ? `Language Server: ${lspLabel}`
+      : lspStatus === 'starting'
+        ? `Starting ${lspLabel || 'language server'}...`
+        : lspStatus === 'error'
+          ? `${lspError ?? 'Language server error'} · click to retry`
+          : lspError ?? 'Language Server unavailable';
 
   return (
     <div className="h-7 bg-sidebar/80 backdrop-blur-md border-t border-border flex items-center px-4 text-[11px] font-medium text-muted-foreground select-none shrink-0 relative">
@@ -47,37 +63,72 @@ export function StatusBar() {
 
       <div className="flex-1" />
 
-      {/* Right: Editor info */}
-      {activeTab && !activeTab.isLoading ? (
-        <div className="flex items-center gap-3.5">
-          {activeTab.language && (
-            <Badge variant="secondary" className="h-[18px] text-[10px] px-1.5 py-0 rounded-md font-medium tracking-[-0.005em]">
-              {getLanguageLabel(activeTab.language)}
-            </Badge>
-          )}
-          {activeTab.isModified && (
-            <span className="text-primary">Modified</span>
-          )}
-          {activeTab.isReadOnly && (
-            <span className="text-amber-400">Read Only</span>
-          )}
-          <span className="tabular-nums text-muted-foreground/70">
-            Ln {activeTab.cursorLine + 1}, Col {activeTab.cursorColumn + 1}
-          </span>
+      {/* Right: LSP status + editor info */}
+      <div className="flex items-center gap-3.5">
+        {lspEnabled && lspStatus !== 'off' && (
+          <button
+            type="button"
+            onClick={() => {
+              if (lspStatus === 'error') retryLsp();
+            }}
+            title={lspTitle}
+            aria-label={lspTitle}
+            className={cn(
+              'inline-flex h-[18px] items-center gap-1 rounded-md border px-1.5 text-[10px] font-medium tracking-wide transition-colors',
+              lspStatus === 'ready' &&
+                'border-emerald-500/25 bg-emerald-500/10 text-emerald-400',
+              lspStatus === 'starting' &&
+                'border-amber-500/25 bg-amber-500/10 text-amber-300',
+              lspStatus === 'unsupported' &&
+                'border-border/60 bg-secondary/50 text-muted-foreground/70 cursor-default',
+              lspStatus === 'error' &&
+                'border-red-500/25 bg-red-500/10 text-red-400 cursor-pointer hover:bg-red-500/15'
+            )}
+          >
+            <span
+              className={cn(
+                'h-1.5 w-1.5 rounded-full',
+                lspStatus === 'ready' && 'bg-emerald-400',
+                lspStatus === 'starting' && 'bg-amber-400 animate-pulse',
+                lspStatus === 'unsupported' && 'bg-muted-foreground/40',
+                lspStatus === 'error' && 'bg-red-400'
+              )}
+            />
+            LSP
+          </button>
+        )}
+
+        {activeTab && !activeTab.isLoading ? (
+          <>
+            {activeTab.language && (
+              <Badge variant="secondary" className="h-[18px] text-[10px] px-1.5 py-0 rounded-md font-medium tracking-[-0.005em]">
+                {getLanguageLabel(activeTab.language)}
+              </Badge>
+            )}
+            {activeTab.isModified && (
+              <span className="text-primary">Modified</span>
+            )}
+            {activeTab.isReadOnly && (
+              <span className="text-amber-400">Read Only</span>
+            )}
+            <span className="tabular-nums text-muted-foreground/70">
+              Ln {activeTab.cursorLine + 1}, Col {activeTab.cursorColumn + 1}
+            </span>
+            <span className="text-muted-foreground/70">UTF-8</span>
+            {!activeTab.isReadOnly && (
+              <button
+                onClick={saveCurrentFile}
+                className="p-1 rounded hover:text-foreground hover:bg-accent active:scale-90"
+                title="Save (Cmd+S)"
+              >
+                <Save className="w-3 h-3" />
+              </button>
+            )}
+          </>
+        ) : (
           <span className="text-muted-foreground/70">UTF-8</span>
-          {!activeTab.isReadOnly && (
-            <button
-              onClick={saveCurrentFile}
-              className="p-1 rounded hover:text-foreground hover:bg-accent active:scale-90"
-              title="Save (Cmd+S)"
-            >
-              <Save className="w-3 h-3" />
-            </button>
-          )}
-        </div>
-      ) : (
-        <span className="text-muted-foreground/70">UTF-8</span>
-      )}
+        )}
+      </div>
     </div>
   );
 }
