@@ -1,43 +1,64 @@
 import { useConnectionStore } from '@/stores/connection-store';
-import { Terminal, Folder } from 'lucide-react';
+import { Terminal, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import { useLayoutStore } from '@/stores/layout-store';
 
 export function TitleBar() {
   const connectionState = useConnectionStore((s) => s.connectionState);
-  const { toggleSidebar, toggleTerminal } = useLayoutStore();
+  const { toggleSidebar, toggleTerminal, sidebarVisible } = useLayoutStore();
 
   return (
     <div
-      className="h-10 bg-background border-b border-border flex items-center px-3 select-none shrink-0"
+      className="group/title h-11 bg-sidebar/70 backdrop-blur-xl border-b border-border flex items-center px-3.5 select-none shrink-0 relative"
       data-tauri-drag-region
     >
-      <div className="flex items-center gap-2" data-tauri-drag-region>
-        <span className="text-sm font-semibold text-foreground">Gap</span>
-        <span className="text-xs text-muted-foreground">Remote SSH Editor</span>
+      {/* Subtle top highlight */}
+      <div
+        className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-foreground/[0.07] to-transparent"
+        data-tauri-drag-region
+      />
+
+      <div className="flex items-center gap-2.5" data-tauri-drag-region>
+        {/* Brand mark */}
+        <div
+          className="relative grid h-6 w-6 place-items-center rounded-[7px] bg-gradient-to-br from-primary to-primary/55 text-primary-foreground shadow-[0_2px_12px_-3px_var(--glow)] ring-1 ring-inset ring-white/10"
+          data-tauri-drag-region
+        >
+          <span className="text-[13px] font-bold leading-none tracking-tighter" data-tauri-drag-region>
+            G
+          </span>
+        </div>
+        <span className="text-[13px] font-semibold tracking-tight text-foreground" data-tauri-drag-region>
+          Gap
+        </span>
+        <span className="h-3 w-px bg-border" data-tauri-drag-region />
+        <span className="text-[11px] font-medium tracking-wide text-muted-foreground/80" data-tauri-drag-region>
+          Remote SSH Editor
+        </span>
       </div>
 
       <div className="flex-1" data-tauri-drag-region />
 
       {connectionState?.status === 'connected' && (
-        <div className="flex items-center gap-1.5 mr-3">
-          <span className="w-2 h-2 rounded-full bg-green-500" />
-          <span className="text-xs text-muted-foreground">
-            {connectionState.connectionId}
+        <div className="flex items-center gap-2 rounded-full border border-border/60 bg-secondary/50 px-2.5 py-1 mr-3 text-[11px] font-medium text-muted-foreground">
+          <span className="relative flex h-2 w-2">
+            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-40" />
+            <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_8px_emerald]" />
           </span>
+          <span className="max-w-40 truncate tabular-nums">{connectionState.connectionId}</span>
         </div>
       )}
 
-      <div className="flex items-center gap-0.5">
+      <div className="flex items-center gap-0.5 rounded-lg bg-background/40 p-0.5 ring-1 ring-inset ring-border/40">
         <button
           onClick={toggleSidebar}
-          className="p-1.5 text-muted-foreground hover:text-foreground hover:bg-accent rounded transition-colors"
-          title="Toggle Sidebar"
+          className="p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-accent hover:shadow-sm active:scale-95"
+          title={sidebarVisible ? 'Hide Sidebar' : 'Show Sidebar'}
         >
-          <Folder className="w-4 h-4" />
+          {sidebarVisible ? <PanelLeftClose className="w-4 h-4" /> : <PanelLeftOpen className="w-4 h-4" />}
         </button>
         <button
           onClick={toggleTerminal}
-          className="p-1.5 text-muted-foreground hover:text-foreground hover:bg-accent rounded transition-colors"
+          className="p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-accent hover:shadow-sm active:scale-95"
           title="Toggle Terminal"
         >
           <Terminal className="w-4 h-4" />

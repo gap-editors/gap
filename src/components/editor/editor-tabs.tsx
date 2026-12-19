@@ -15,36 +15,41 @@ export function EditorTabs() {
     setContextMenu({ x: e.clientX, y: e.clientY, tabId });
   };
 
-  const closeContextMenu = () => {
-    setContextMenu(null);
-  };
+  const closeContextMenu = () => setContextMenu(null);
 
   return (
-    <div className="flex items-center bg-sidebar border-b border-border overflow-x-auto shrink-0 h-9 select-none">
+    <div className="flex items-center bg-sidebar/80 border-b border-border overflow-x-auto shrink-0 h-9 select-none [&::-webkit-scrollbar]:h-0">
       {tabs.map((tab) => {
         const isActive = tab.id === activeTabId;
         return (
           <div
             key={tab.id}
             className={cn(
-              'flex items-center gap-1.5 px-3 h-full cursor-pointer border-r border-border text-xs min-w-0 max-w-[160px] shrink-0 group',
+              'relative flex items-center gap-1.5 px-3 h-full cursor-pointer border-r border-border/60 text-[11px] font-medium min-w-0 max-w-[170px] shrink-0 group',
               isActive
-                ? 'bg-background text-foreground border-t-2 border-t-primary'
-                : 'bg-sidebar text-muted-foreground hover:bg-accent/30 border-t-2 border-t-transparent'
+                ? 'bg-background text-foreground'
+                : 'bg-transparent text-muted-foreground/80 hover:bg-accent/25 hover:text-foreground'
             )}
             onClick={() => activateTab(tab.id)}
             onContextMenu={(e) => handleContextMenu(e, tab.id)}
           >
-            <span className="truncate">{tab.fileName}</span>
+            {/* Active underline + subtle glow */}
+            {isActive && (
+              <>
+                <span className="absolute inset-x-0 top-0 h-px bg-primary shadow-[0_0_10px_var(--glow)]" />
+                <span className="pointer-events-none absolute inset-0 bg-gradient-to-b from-primary/[0.07] to-transparent" />
+              </>
+            )}
+            <span className="truncate relative">{tab.fileName}</span>
             {tab.isModified && (
-              <Circle className="w-2.5 h-2.5 fill-blue-400 text-blue-400 shrink-0" />
+              <Circle className="w-2.5 h-2.5 fill-sky-400 text-sky-400 shrink-0" />
             )}
             <button
               onClick={(e) => {
                 e.stopPropagation();
                 closeTab(tab.id);
               }}
-              className="p-0.5 rounded opacity-0 group-hover:opacity-100 hover:bg-accent transition-opacity shrink-0"
+              className="relative p-0.5 rounded opacity-0 group-hover:opacity-100 hover:bg-accent active:scale-90 transition-opacity shrink-0"
             >
               <X className="w-3 h-3" />
             </button>
@@ -61,27 +66,22 @@ export function EditorTabs() {
             onContextMenu={(e) => { e.preventDefault(); closeContextMenu(); }}
           />
           <div
-            className="fixed z-50 min-w-32 bg-popover border border-border rounded-lg shadow-lg p-1 text-sm"
+            className="fixed z-50 min-w-36 bg-popover/95 backdrop-blur-xl border border-border rounded-xl shadow-2xl shadow-black/40 p-1.5 text-[13px] ring-1 ring-inset ring-white/5"
             style={{ left: contextMenu.x, top: contextMenu.y }}
           >
-            <button
-              className="w-full text-left px-3 py-1.5 hover:bg-accent rounded transition-colors"
-              onClick={() => { closeTab(contextMenu.tabId); closeContextMenu(); }}
-            >
-              Close
-            </button>
-            <button
-              className="w-full text-left px-3 py-1.5 hover:bg-accent rounded transition-colors"
-              onClick={() => { closeOtherTabs(contextMenu.tabId); closeContextMenu(); }}
-            >
-              Close Others
-            </button>
-            <button
-              className="w-full text-left px-3 py-1.5 hover:bg-accent rounded transition-colors"
-              onClick={() => { closeAllTabs(); closeContextMenu(); }}
-            >
-              Close All
-            </button>
+            {[
+              { label: 'Close', action: () => closeTab(contextMenu.tabId) },
+              { label: 'Close Others', action: () => closeOtherTabs(contextMenu.tabId) },
+              { label: 'Close All', action: () => closeAllTabs() },
+            ].map(({ label, action }) => (
+              <button
+                key={label}
+                className="w-full text-left px-2.5 py-1.5 rounded-md text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
+                onClick={() => { action(); closeContextMenu(); }}
+              >
+                {label}
+              </button>
+            ))}
           </div>
         </>
       )}

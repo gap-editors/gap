@@ -175,13 +175,13 @@ export function MainLayout() {
         {sidebarVisible && (
           <>
             <div
-              className="flex-shrink-0 h-full bg-sidebar border-r border-border overflow-hidden select-none"
+              className="flex-shrink-0 h-full bg-sidebar border-r border-sidebar-border overflow-hidden select-none"
               style={{ width: sidebarWidth }}
             >
               {renderSidebarContent()}
             </div>
             <div
-              className="w-1 bg-transparent hover:bg-primary/50 transition-colors cursor-col-resize flex-shrink-0"
+              className="resize-x w-1 cursor-col-resize"
               onMouseDown={handleSidebarMouseDown}
             />
           </>
@@ -198,7 +198,7 @@ export function MainLayout() {
           {terminalVisible && (
             <>
               <div
-                className="h-1 bg-transparent hover:bg-primary/50 transition-colors cursor-row-resize"
+                className="resize-y h-1 cursor-row-resize"
                 onMouseDown={handleTerminalMouseDown}
               />
               <div
