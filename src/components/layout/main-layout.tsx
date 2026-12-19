@@ -16,10 +16,20 @@ import { useLayoutStore } from '@/stores/layout-store';
 import { useConnectionStore } from '@/stores/connection-store';
 import { useFileExplorerStore } from '@/stores/file-explorer-store';
 import { useFileTransferStore } from '@/stores/file-transfer-store';
+import { defaultLayoutState } from '@/types/workspace';
+import { cn } from '@/lib/utils';
 import type { ConnectionConfig } from '@/types/connection';
 
 export function MainLayout() {
-  const { activePanel, sidebarVisible, terminalVisible } = useLayoutStore();
+  const {
+    activePanel,
+    sidebarVisible,
+    terminalVisible,
+    sidebarWidth,
+    terminalHeight,
+    setSidebarWidth,
+    setTerminalHeight,
+  } = useLayoutStore();
   const connectionState = useConnectionStore((s) => s.connectionState);
   const loadDirectory = useFileExplorerStore((s) => s.loadDirectory);
 
@@ -28,11 +38,10 @@ export function MainLayout() {
   const [settingsDialogOpen, setSettingsDialogOpen] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
 
-  // Sidebar resize state
-  const [sidebarWidth, setSidebarWidth] = useState(250);
-  const [terminalHeight, setTerminalHeight] = useState(200);
+  // Panel resize state (dimensions live in the layout store so they persist)
   const [isResizingSidebar, setIsResizingSidebar] = useState(false);
   const [isResizingTerminal, setIsResizingTerminal] = useState(false);
+  const isResizing = isResizingSidebar || isResizingTerminal;
   const containerRef = useRef<HTMLDivElement>(null);
 
   const handleNewConnection = useCallback(() => {
@@ -96,15 +105,30 @@ export function MainLayout() {
       setIsResizingTerminal(false);
     };
 
-    if (isResizingSidebar || isResizingTerminal) {
+    if (isResizing) {
+      const previousCursor = document.body.style.cursor;
+      const previousUserSelect = document.body.style.userSelect;
+      document.body.style.cursor = isResizingSidebar ? 'col-resize' : 'row-resize';
+      document.body.style.userSelect = 'none';
+
       document.addEventListener('mousemove', handleMouseMove);
       document.addEventListener('mouseup', handleMouseUp);
       return () => {
+        document.body.style.cursor = previousCursor;
+        document.body.style.userSelect = previousUserSelect;
         document.removeEventListener('mousemove', handleMouseMove);
         document.removeEventListener('mouseup', handleMouseUp);
       };
     }
-  }, [isResizingSidebar, isResizingTerminal]);
+  }, [isResizing, isResizingSidebar, isResizingTerminal, setSidebarWidth, setTerminalHeight]);
+
+  const resetSidebarWidth = useCallback(() => {
+    setSidebarWidth(defaultLayoutState.sidebarWidth);
+  }, [setSidebarWidth]);
+
+  const resetTerminalHeight = useCallback(() => {
+    setTerminalHeight(defaultLayoutState.terminalHeight);
+  }, [setTerminalHeight]);
 
   const handleDragOver = useCallback((e: React.DragEvent) => {
     e.preventDefault();
@@ -167,7 +191,13 @@ export function MainLayout() {
     >
       <TitleBar />
 
-      <div className="flex-1 min-h-0 relative flex" ref={containerRef}>
+      <div
+        className={cn(
+          'flex-1 min-h-0 relative flex',
+          isResizing && 'select-none'
+        )}
+        ref={containerRef}
+      >
         {/* Activity Bar */}
         <ActivityBar />
 
@@ -175,14 +205,22 @@ export function MainLayout() {
         {sidebarVisible && (
           <>
             <div
-              className="flex-shrink-0 h-full bg-sidebar border-r border-sidebar-border overflow-hidden select-none"
+              className={cn(
+                'flex-shrink-0 h-full bg-sidebar border-r border-sidebar-border overflow-hidden select-none animate-sidebar-in',
+                !isResizingSidebar && 'transition-[width] duration-200 ease-out'
+              )}
               style={{ width: sidebarWidth }}
             >
               {renderSidebarContent()}
             </div>
             <div
+              role="separator"
+              aria-orientation="vertical"
+              aria-label="Resize sidebar"
+              title="Drag to resize · Double-click to reset"
               className="resize-x w-1 cursor-col-resize"
               onMouseDown={handleSidebarMouseDown}
+              onDoubleClick={resetSidebarWidth}
             />
           </>
         )}
@@ -198,11 +236,19 @@ export function MainLayout() {
           {terminalVisible && (
             <>
               <div
+                role="separator"
+                aria-orientation="horizontal"
+                aria-label="Resize terminal"
+                title="Drag to resize · Double-click to reset"
                 className="resize-y h-1 cursor-row-resize"
                 onMouseDown={handleTerminalMouseDown}
+                onDoubleClick={resetTerminalHeight}
               />
               <div
-                className="flex-shrink-0 border-t border-border"
+                className={cn(
+                  'flex-shrink-0 border-t border-border overflow-hidden animate-terminal-in',
+                  !isResizingTerminal && 'transition-[height] duration-200 ease-out'
+                )}
                 style={{ height: terminalHeight }}
               >
                 <TerminalPanel />

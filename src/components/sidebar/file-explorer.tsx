@@ -1,16 +1,17 @@
-import { RefreshCw, HardDrive, FolderOpen, Folder, FilePlus2, FolderPlus, File, AlertTriangle } from 'lucide-react';
+import { RefreshCw, HardDrive, FolderOpen, Folder, FilePlus2, FolderPlus, File, AlertTriangle, Loader2 } from 'lucide-react';
 import { useFileExplorerStore } from '@/stores/file-explorer-store';
 import { useConnectionStore } from '@/stores/connection-store';
 import { FileTreeItem } from './file-tree-item';
 import { useEditorStore } from '@/stores/editor-store';
 import { useFileTransferStore } from '@/stores/file-transfer-store';
 import { ScrollArea } from '@/components/ui/scroll-area';
+import { Button } from '@/components/ui/button';
 import type { FileNode } from '@/types/file';
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { emit } from '@tauri-apps/api/event';
-import { cn } from '@/lib/utils';
+import { cn, clampMenuPosition } from '@/lib/utils';
 
 interface LocalPathInfo {
   path: string;
@@ -38,7 +39,7 @@ const InlineCreateInput = React.forwardRef<HTMLInputElement, {
       )}
       <input
         ref={ref}
-        className="flex-1 min-w-0 h-5 px-1 text-sm bg-transparent border border-ring rounded-sm outline-none"
+        className="flex-1 min-w-0 h-6 px-1.5 text-[13px] bg-background border border-primary/50 ring-2 ring-primary/15 rounded-md outline-none placeholder:text-muted-foreground/50"
         placeholder={type === 'folder' ? 'folder name' : 'file name'}
         onKeyDown={onKeyDown}
         onBlur={(e) => {
@@ -318,6 +319,91 @@ export function FileExplorer() {
     openRemoteFile(node.path, node.name);
   };
 
+  // Flatten the visible tree (respecting expanded folders) for keyboard navigation
+  const visibleNodes = useMemo(() => {
+    const flat: { node: FileNode; parentPath: string | null }[] = [];
+    const walk = (nodes: FileNode[], parentPath: string | null) => {
+      for (const node of nodes) {
+        flat.push({ node, parentPath });
+        if (node.isDir && expandedPaths.has(node.path)) {
+          walk(children[node.path] ?? [], node.path);
+        }
+      }
+    };
+    walk(rootNodes, null);
+    return flat;
+  }, [rootNodes, children, expandedPaths]);
+
+  const handleTreeKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const target = e.target as HTMLElement;
+    // Let inline rename/create inputs handle their own keys (they bubble).
+    if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA') return;
+    if (visibleNodes.length === 0) return;
+
+    const currentIndex = visibleNodes.findIndex(({ node }) => node.path === selectedPath);
+    const current = currentIndex >= 0 ? visibleNodes[currentIndex] : null;
+
+    switch (e.key) {
+      case 'ArrowDown': {
+        e.preventDefault();
+        const next = visibleNodes[Math.min(visibleNodes.length - 1, currentIndex + 1)];
+        if (next) selectPath(next.node.path);
+        break;
+      }
+      case 'ArrowUp': {
+        e.preventDefault();
+        const prev = visibleNodes[Math.max(0, currentIndex - 1)];
+        if (prev) selectPath(prev.node.path);
+        break;
+      }
+      case 'ArrowRight': {
+        if (!current) break;
+        e.preventDefault();
+        if (current.node.isDir) {
+          if (!expandedPaths.has(current.node.path)) {
+            toggleExpanded(current.node.path);
+          } else {
+            const child = visibleNodes[currentIndex + 1];
+            if (child && child.parentPath === current.node.path) selectPath(child.node.path);
+          }
+        }
+        break;
+      }
+      case 'ArrowLeft': {
+        if (!current) break;
+        e.preventDefault();
+        if (current.node.isDir && expandedPaths.has(current.node.path)) {
+          toggleExpanded(current.node.path);
+        } else if (current.parentPath) {
+          selectPath(current.parentPath);
+        }
+        break;
+      }
+      case 'Enter': {
+        if (!current) break;
+        e.preventDefault();
+        if (current.node.isDir) {
+          toggleExpanded(current.node.path);
+        } else {
+          handleFileClick(current.node);
+        }
+        break;
+      }
+    }
+  };
+
+  // Close open menus/overlays with Escape
+  useEffect(() => {
+    if (!contextMenuPos && !conflictDialog) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (contextMenuPos) setContextMenuPos(null);
+      if (conflictDialog) setConflictDialog(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [contextMenuPos, conflictDialog]);
+
   const renderItems = (): React.ReactNode[] => {
     const items: React.ReactNode[] = [];
 
@@ -421,60 +507,77 @@ export function FileExplorer() {
             onClick={() => emit('menu-open-folder')}
             className="p-1 rounded-md text-muted-foreground hover:text-foreground hover:bg-accent active:scale-90 cursor-pointer"
             title="Open Folder"
+            aria-label="Open Folder"
           >
             <FolderOpen className="w-3.5 h-3.5" />
           </button>
           <button
             onClick={refresh}
-            className="p-1 rounded-md text-muted-foreground hover:text-foreground hover:bg-accent active:scale-90 cursor-pointer"
-            title="Refresh"
+            disabled={isLoading}
+            className="p-1 rounded-md text-muted-foreground hover:text-foreground hover:bg-accent active:scale-90 cursor-pointer disabled:opacity-60"
+            title={isLoading ? 'Refreshing...' : 'Refresh'}
+            aria-label="Refresh"
           >
-            <RefreshCw className="w-3.5 h-3.5" />
+            <RefreshCw className={cn('w-3.5 h-3.5', isLoading && 'animate-spin')} />
           </button>
         </div>
       </div>
 
       {currentPath && (
-        <div className="px-3 py-1 text-xs text-muted-foreground/80 border-b border-border truncate">
-          {currentPath}
+        <div className="flex items-center gap-1.5 mx-2 mt-2 px-2.5 py-1.5 rounded-lg bg-secondary/40 border border-border/50 text-[11px] text-muted-foreground shrink-0">
+          <Folder className="w-3 h-3 shrink-0 text-primary/80" />
+          <span className="truncate font-mono" title={currentPath}>{currentPath}</span>
         </div>
       )}
 
       {error && (
-        <div className="px-3 py-2 text-xs text-destructive">{error}</div>
+        <div
+          role="alert"
+          className="mx-2 mt-2 px-2.5 py-2 text-[11px] leading-relaxed text-destructive bg-destructive/10 border border-destructive/25 rounded-lg break-words"
+        >
+          {error}
+        </div>
       )}
 
-      <ScrollArea className="flex-1 h-0">
+      <ScrollArea className="flex-1 h-0 mt-1">
         <div
           ref={treeContainerRef}
           data-tree-container
+          tabIndex={0}
+          aria-label="File explorer"
+          onKeyDown={handleTreeKeyDown}
           className={cn(
-            "py-0.5 min-h-full relative",
-            isDraggingExternal && dragOverPath === currentPath && "ring-2 ring-blue-500 ring-inset bg-blue-500/5"
+            "py-1 min-h-full relative outline-none rounded-lg transition-shadow duration-150 focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring/30",
+            isDraggingExternal && dragOverPath === currentPath && "ring-2 ring-primary ring-inset bg-primary/5"
           )}
           onClick={(e) => {
             if ((e.target as HTMLElement).closest('[data-tree-item]')) return;
             if (!currentPath) return;
             selectPath(currentPath);
+            (e.currentTarget as HTMLDivElement).focus({ preventScroll: true });
           }}
           onContextMenu={(e) => {
             if (!currentPath) return;
             if ((e.target as HTMLElement).closest('[data-tree-item]')) return;
             e.preventDefault();
-            setContextMenuPos({ x: e.clientX, y: e.clientY });
+            setContextMenuPos(clampMenuPosition(e.clientX, e.clientY, 172, 100));
           }}
         >
           {isLoading && rootNodes.length === 0 ? (
-            <div className="flex items-center justify-center py-8 text-xs text-muted-foreground">
-              Loading...
+            <div className="flex flex-col items-center justify-center gap-2.5 py-10 text-muted-foreground">
+              <Loader2 className="w-4 h-4 animate-spin text-primary" />
+              <span className="text-[11px]">Loading folder...</span>
             </div>
           ) : rootNodes.length === 0 && !creatingIn ? (
-            <div className="flex flex-col items-center justify-center py-8 text-xs text-muted-foreground gap-2">
-              <FolderOpen className="w-6 h-6 opacity-50" />
-              <span>No folder open</span>
+            <div className="flex flex-col items-center justify-center gap-3 py-10 px-6 text-center text-muted-foreground">
+              <div className="grid h-12 w-12 place-items-center rounded-2xl border border-border/60 bg-secondary/40">
+                <FolderOpen className="w-5 h-5 opacity-60" strokeWidth={1.6} />
+              </div>
+              <p className="text-xs font-medium text-foreground/80">No folder open</p>
               <button
+                type="button"
                 onClick={() => emit('menu-open-folder')}
-                className="text-blue-400 hover:text-blue-300 cursor-pointer"
+                className="text-[11px] font-medium text-primary hover:text-primary/80 cursor-pointer"
               >
                 Open a folder
               </button>
@@ -490,11 +593,13 @@ export function FileExplorer() {
         <>
           <div className="fixed inset-0 z-40" onClick={() => setContextMenuPos(null)} onContextMenu={(e) => { e.preventDefault(); setContextMenuPos(null); }} />
           <div
-            className="fixed z-50 min-w-40 bg-popover border border-border rounded-lg shadow-lg p-1 text-sm"
+            role="menu"
+            className="fixed z-50 min-w-40 origin-top-left animate-in fade-in-0 zoom-in-95 duration-150 bg-popover/95 backdrop-blur-xl border border-border rounded-xl shadow-2xl shadow-black/40 p-1.5 text-[13px] ring-1 ring-inset ring-white/5"
             style={{ left: contextMenuPos.x, top: contextMenuPos.y }}
           >
             <button
-              className="w-full text-left px-3 py-1.5 hover:bg-accent rounded transition-colors flex items-center gap-2"
+              role="menuitem"
+              className="w-full text-left px-2.5 py-1.5 rounded-md text-muted-foreground hover:bg-accent hover:text-foreground transition-colors flex items-center gap-2"
               onClick={() => {
                 setCreatingIn({ parentPath: currentPath, type: 'file' });
                 setContextMenuPos(null);
@@ -504,7 +609,8 @@ export function FileExplorer() {
               New File
             </button>
             <button
-              className="w-full text-left px-3 py-1.5 hover:bg-accent rounded transition-colors flex items-center gap-2"
+              role="menuitem"
+              className="w-full text-left px-2.5 py-1.5 rounded-md text-muted-foreground hover:bg-accent hover:text-foreground transition-colors flex items-center gap-2"
               onClick={() => {
                 setCreatingIn({ parentPath: currentPath, type: 'folder' });
                 setContextMenuPos(null);
@@ -519,45 +625,42 @@ export function FileExplorer() {
 
       {/* Upload Conflict Dialog */}
       {conflictDialog && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center">
-          <div className="absolute inset-0 bg-black/60" onClick={() => setConflictDialog(null)} />
-          <div className="relative bg-zinc-900 border border-border rounded-lg shadow-xl w-full max-w-sm mx-4">
-            <div className="p-4">
-              <div className="flex items-start gap-3">
-                <div className="shrink-0 w-10 h-10 rounded-full bg-amber-500/10 flex items-center justify-center">
-                  <AlertTriangle className="w-5 h-5 text-amber-400" />
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="upload-conflict-title">
+          <div
+            className="absolute inset-0 bg-black/55 backdrop-blur-[2px] animate-in fade-in-0 duration-200"
+            onClick={() => setConflictDialog(null)}
+          />
+          <div className="relative w-full max-w-sm overflow-hidden rounded-2xl border border-border bg-popover text-popover-foreground shadow-2xl shadow-black/50 ring-1 ring-inset ring-white/5 animate-in fade-in-0 zoom-in-95 duration-200">
+            <div className="p-5">
+              <div className="flex items-start gap-3.5">
+                <div className="shrink-0 grid h-10 w-10 place-items-center rounded-xl bg-amber-500/12 text-amber-400 ring-1 ring-inset ring-amber-500/20">
+                  <AlertTriangle className="w-5 h-5" />
                 </div>
                 <div className="flex-1 min-w-0">
-                  <h3 className="text-sm font-medium">File Already Exists</h3>
-                  <p className="mt-1 text-sm text-muted-foreground">
+                  <h3 id="upload-conflict-title" className="text-[15px] font-semibold tracking-tight">File Already Exists</h3>
+                  <p className="mt-1 text-[13px] leading-relaxed text-muted-foreground">
                     The following {conflictDialog.conflicts.length === 1 ? 'file' : 'files'} already exist{conflictDialog.conflicts.length === 1 ? 's' : ''} in the target directory:
                   </p>
-                  <div className="mt-2 max-h-32 overflow-y-auto space-y-0.5">
+                  <div className="mt-2.5 max-h-32 overflow-y-auto rounded-lg border border-border/60 bg-secondary/40 px-2.5 py-1.5 space-y-0.5">
                     {conflictDialog.conflicts.map((item: { name: string }) => (
-                      <div key={item.name} className="text-xs text-foreground font-mono truncate">
+                      <div key={item.name} className="text-[11px] text-foreground/90 font-mono truncate">
                         {item.name}
                       </div>
                     ))}
                   </div>
-                  <p className="mt-2 text-xs text-muted-foreground">
-                    Upload with <span className="text-foreground">_copy</span> suffix, or skip?
+                  <p className="mt-2.5 text-[11px] text-muted-foreground">
+                    Upload with a <span className="text-foreground font-medium">_copy</span> suffix, or skip?
                   </p>
                 </div>
               </div>
             </div>
-            <div className="flex justify-end gap-2 px-4 py-3 border-t border-border bg-muted/30 rounded-b-lg">
-              <button
-                onClick={() => setConflictDialog(null)}
-                className="px-3 py-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors rounded hover:bg-accent"
-              >
+            <div className="flex justify-end gap-2 px-5 py-3.5 border-t border-border/60 bg-muted/30">
+              <Button type="button" variant="secondary" onClick={() => setConflictDialog(null)}>
                 Skip
-              </button>
-              <button
-                onClick={() => handleConflictResolve('rename')}
-                className="px-3 py-1.5 text-sm bg-blue-600 hover:bg-blue-500 text-white rounded transition-colors"
-              >
+              </Button>
+              <Button type="button" onClick={() => handleConflictResolve('rename')}>
                 Upload with _copy
-              </button>
+              </Button>
             </div>
           </div>
         </div>

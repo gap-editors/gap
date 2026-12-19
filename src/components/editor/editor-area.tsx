@@ -4,7 +4,9 @@ import { EditorTabs } from './editor-tabs';
 import { MonacoEditorWrapper } from './monaco-editor-wrapper';
 
 export function EditorArea() {
-  const { tabs, activeTabId, cancelLoading } = useEditorStore();
+  const tabs = useEditorStore((s) => s.tabs);
+  const activeTabId = useEditorStore((s) => s.activeTabId);
+  const cancelLoading = useEditorStore((s) => s.cancelLoading);
 
   const activeTab = tabs.find((t) => t.id === activeTabId);
 
@@ -30,8 +32,8 @@ export function EditorArea() {
             </button>
           </div>
         ) : (
-          <div className="flex-1 min-h-0">
-            <MonacoEditorWrapper key={activeTab.id} tab={activeTab} />
+          <div key={activeTab.id} className="flex-1 min-h-0 animate-editor-in">
+            <MonacoEditorWrapper tab={activeTab} />
           </div>
         )
       ) : (

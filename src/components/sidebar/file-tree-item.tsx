@@ -1,8 +1,9 @@
-import { cn } from '@/lib/utils';
+import { cn, clampMenuPosition } from '@/lib/utils';
 import { File, Folder, FolderOpen, ChevronRight, FilePlus2, FolderPlus, Pencil, Trash2, AlertTriangle, Download } from 'lucide-react';
 import type { FileNode } from '@/types/file';
 import { useFileExplorerStore } from '@/stores/file-explorer-store';
 import { useFileTransferStore } from '@/stores/file-transfer-store';
+import { Button } from '@/components/ui/button';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { open, save } from '@tauri-apps/plugin-dialog';
 import { useEditorStore } from '@/stores/editor-store';
@@ -61,6 +62,18 @@ export function FileTreeItem({ node, level, onFileClick, onCreateFile, onCreateF
     };
   }, []);
 
+  // Dismiss context menu / delete dialog with Escape
+  useEffect(() => {
+    if (!contextMenu && !showDeleteConfirm) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (contextMenu) setContextMenu(null);
+      if (showDeleteConfirm) setShowDeleteConfirm(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [contextMenu, showDeleteConfirm]);
+
   // Focus rename input
   useEffect(() => {
     if (isRenaming && renameInputRef.current) {
@@ -90,7 +103,7 @@ export function FileTreeItem({ node, level, onFileClick, onCreateFile, onCreateF
     e.preventDefault();
     e.stopPropagation();
     selectPath(node.path);
-    setContextMenu({ x: e.clientX, y: e.clientY });
+    setContextMenu(clampMenuPosition(e.clientX, e.clientY, 190, 268));
   };
 
   const closeContextMenu = () => {
@@ -176,13 +189,16 @@ export function FileTreeItem({ node, level, onFileClick, onCreateFile, onCreateF
   const getFileIcon = () => {
     if (isDir) {
       return isExpanded ? (
-        <FolderOpen className="w-4 h-4 text-blue-400 shrink-0" />
+        <FolderOpen className="w-4 h-4 text-primary/85 shrink-0" strokeWidth={1.8} />
       ) : (
-        <Folder className="w-4 h-4 text-blue-400 shrink-0" />
+        <Folder className="w-4 h-4 text-primary/85 shrink-0" strokeWidth={1.8} />
       );
     }
-    return <File className="w-4 h-4 text-muted-foreground shrink-0" />;
+    return <File className="w-4 h-4 text-muted-foreground/80 shrink-0" strokeWidth={1.8} />;
   };
+
+  const menuItemClass =
+    'w-full text-left px-2.5 py-1.5 rounded-md transition-colors flex items-center gap-2 text-[13px] text-muted-foreground hover:bg-accent hover:text-foreground';
 
   return (
     <>
@@ -191,9 +207,10 @@ export function FileTreeItem({ node, level, onFileClick, onCreateFile, onCreateF
         data-tree-item
         data-dir-path={isDir ? node.path : undefined}
         className={cn(
-          'flex items-center gap-1 py-0.5 pr-2 cursor-pointer hover:bg-accent/50 text-sm select-none',
-          isSelected && 'bg-accent text-accent-foreground',
-          isDragOver && isDir && 'bg-blue-500/15 border-l-2 border-blue-500'
+          'flex items-center gap-1.5 mx-1.5 my-px py-1 pr-2 rounded-lg cursor-pointer text-[13px] select-none transition-[background-color,box-shadow,color] duration-150',
+          'hover:bg-accent/40',
+          isSelected && 'bg-primary/[0.09] text-foreground ring-1 ring-inset ring-primary/25',
+          isDragOver && isDir && 'bg-primary/12 ring-1 ring-inset ring-primary/50'
         )}
         style={{ paddingLeft: `${level * 12 + 8}px` }}
         onClick={handleClick}
@@ -205,7 +222,7 @@ export function FileTreeItem({ node, level, onFileClick, onCreateFile, onCreateF
         {isDir ? (
           <ChevronRight
             className={cn(
-              'w-3.5 h-3.5 shrink-0 transition-transform text-muted-foreground',
+              'w-3.5 h-3.5 shrink-0 transition-transform duration-150 text-muted-foreground/70',
               isExpanded && 'rotate-90'
             )}
           />
@@ -216,14 +233,17 @@ export function FileTreeItem({ node, level, onFileClick, onCreateFile, onCreateF
         {isRenaming ? (
           <input
             ref={renameInputRef}
-            className="flex-1 min-w-0 h-5 px-1 text-sm bg-transparent border border-ring rounded-sm outline-none"
+            className="flex-1 min-w-0 h-6 px-1.5 text-[13px] bg-background border border-primary/50 ring-2 ring-primary/15 rounded-md outline-none"
             value={renameValue}
             onChange={(e) => setRenameValue(e.target.value)}
             onKeyDown={handleRenameKeyDown}
             onBlur={handleRenameSubmit}
+            onClick={(e) => e.stopPropagation()}
           />
         ) : (
-          <span className="truncate ml-0.5">{node.name}</span>
+          <span className={cn('truncate ml-0.5', isSelected ? 'text-foreground' : 'text-foreground/85')}>
+            {node.name}
+          </span>
         )}
       </div>
 
@@ -236,13 +256,15 @@ export function FileTreeItem({ node, level, onFileClick, onCreateFile, onCreateF
             onContextMenu={(e) => { e.preventDefault(); closeContextMenu(); }}
           />
           <div
-            className="fixed z-50 min-w-40 bg-popover border border-border rounded-lg shadow-lg p-1 text-sm"
+            role="menu"
+            className="fixed z-50 min-w-44 origin-top-left animate-in fade-in-0 zoom-in-95 duration-150 bg-popover/95 backdrop-blur-xl border border-border rounded-xl shadow-2xl shadow-black/40 p-1.5 ring-1 ring-inset ring-white/5"
             style={{ left: contextMenu.x, top: contextMenu.y }}
           >
             {isDir && (
               <>
                 <button
-                  className="w-full text-left px-3 py-1.5 hover:bg-accent rounded transition-colors flex items-center gap-2"
+                  role="menuitem"
+                  className={menuItemClass}
                   onClick={() => {
                     onCreateFile?.(node.path);
                     closeContextMenu();
@@ -252,7 +274,8 @@ export function FileTreeItem({ node, level, onFileClick, onCreateFile, onCreateF
                   New File
                 </button>
                 <button
-                  className="w-full text-left px-3 py-1.5 hover:bg-accent rounded transition-colors flex items-center gap-2"
+                  role="menuitem"
+                  className={menuItemClass}
                   onClick={() => {
                     onCreateFolder?.(node.path);
                     closeContextMenu();
@@ -261,26 +284,21 @@ export function FileTreeItem({ node, level, onFileClick, onCreateFile, onCreateF
                   <FolderPlus className="w-3.5 h-3.5" />
                   New Folder
                 </button>
-                <div className="my-1 border-t border-border" />
+                <div className="my-1 h-px bg-border/70" />
               </>
             )}
-            <button
-              className="w-full text-left px-3 py-1.5 hover:bg-accent rounded transition-colors flex items-center gap-2"
-              onClick={handleDownload}
-            >
+            <button role="menuitem" className={menuItemClass} onClick={handleDownload}>
               <Download className="w-3.5 h-3.5" />
               Download
             </button>
-            <button
-              className="w-full text-left px-3 py-1.5 hover:bg-accent rounded transition-colors flex items-center gap-2"
-              onClick={handleStartRename}
-            >
+            <button role="menuitem" className={menuItemClass} onClick={handleStartRename}>
               <Pencil className="w-3.5 h-3.5" />
               Rename
             </button>
-            <div className="my-1 border-t border-border" />
+            <div className="my-1 h-px bg-border/70" />
             <button
-              className="w-full text-left px-3 py-1.5 hover:bg-accent rounded transition-colors flex items-center gap-2 text-destructive"
+              role="menuitem"
+              className="w-full text-left px-2.5 py-1.5 rounded-md transition-colors flex items-center gap-2 text-[13px] text-destructive hover:bg-destructive/10"
               onClick={handleDeleteClick}
             >
               <Trash2 className="w-3.5 h-3.5" />
@@ -292,20 +310,20 @@ export function FileTreeItem({ node, level, onFileClick, onCreateFile, onCreateF
 
       {/* Delete Confirmation Dialog */}
       {showDeleteConfirm && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="delete-confirm-title">
           <div
-            className="absolute inset-0 bg-black/60"
+            className="absolute inset-0 bg-black/55 backdrop-blur-[2px] animate-in fade-in-0 duration-200"
             onClick={() => setShowDeleteConfirm(false)}
           />
-          <div className="relative bg-zinc-900 border border-border rounded-lg shadow-xl w-full max-w-sm mx-4">
-            <div className="p-4">
-              <div className="flex items-start gap-3">
-                <div className="shrink-0 w-10 h-10 rounded-full bg-destructive/10 flex items-center justify-center">
-                  <AlertTriangle className="w-5 h-5 text-destructive" />
+          <div className="relative w-full max-w-sm overflow-hidden rounded-2xl border border-border bg-popover text-popover-foreground shadow-2xl shadow-black/50 ring-1 ring-inset ring-white/5 animate-in fade-in-0 zoom-in-95 duration-200">
+            <div className="p-5">
+              <div className="flex items-start gap-3.5">
+                <div className="shrink-0 grid h-10 w-10 place-items-center rounded-xl bg-destructive/12 text-destructive ring-1 ring-inset ring-destructive/20">
+                  <AlertTriangle className="w-5 h-5" />
                 </div>
                 <div className="flex-1 min-w-0">
-                  <h3 className="text-sm font-medium">Confirm Delete</h3>
-                  <p className="mt-1 text-sm text-muted-foreground">
+                  <h3 id="delete-confirm-title" className="text-[15px] font-semibold tracking-tight">Confirm Delete</h3>
+                  <p className="mt-1 text-[13px] leading-relaxed text-muted-foreground">
                     {isDir ? (
                       <>
                         Are you sure you want to delete <span className="text-foreground font-medium">'{node.name}'</span> and all its contents? This action cannot be undone.
@@ -319,19 +337,17 @@ export function FileTreeItem({ node, level, onFileClick, onCreateFile, onCreateF
                 </div>
               </div>
             </div>
-            <div className="flex justify-end gap-2 px-4 py-3 border-t border-border bg-muted/30 rounded-b-lg">
-              <button
-                onClick={() => setShowDeleteConfirm(false)}
-                className="px-3 py-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors rounded hover:bg-accent"
-              >
+            <div className="flex justify-end gap-2 px-5 py-3.5 border-t border-border/60 bg-muted/30">
+              <Button type="button" variant="secondary" onClick={() => setShowDeleteConfirm(false)} autoFocus>
                 Cancel
-              </button>
-              <button
+              </Button>
+              <Button
+                type="button"
                 onClick={handleConfirmDelete}
-                className="px-3 py-1.5 text-sm bg-destructive hover:bg-destructive/90 text-white rounded transition-colors"
+                className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
               >
                 Delete
-              </button>
+              </Button>
             </div>
           </div>
         </div>

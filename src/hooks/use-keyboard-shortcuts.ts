@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { useEditorStore } from '@/stores/editor-store';
 import { useLayoutStore } from '@/stores/layout-store';
 import { useSettingsStore } from '@/stores/settings-store';
+import { isMacPlatform } from '@/lib/utils';
 
 export function useKeyboardShortcuts() {
   const saveCurrentFile = useEditorStore((s) => s.saveCurrentFile);
@@ -15,21 +16,26 @@ export function useKeyboardShortcuts() {
     if (!enableShortcuts) return;
 
     const handler = (e: KeyboardEvent) => {
-      const mod = navigator.platform.includes('Mac') ? e.metaKey : e.ctrlKey;
+      if (e.isComposing || e.defaultPrevented) return;
 
-      if (mod && e.key === 's') {
+      const mod = isMacPlatform() ? e.metaKey : e.ctrlKey;
+      if (!mod || e.altKey) return;
+
+      const key = e.key.toLowerCase();
+
+      if (key === 's') {
         e.preventDefault();
-        saveCurrentFile();
-      } else if (mod && e.key === 'w') {
+        void saveCurrentFile();
+      } else if (key === 'w') {
         e.preventDefault();
         if (activeTabId) closeTab(activeTabId);
-      } else if (mod && e.key === 'b') {
+      } else if (key === 'b') {
         e.preventDefault();
         toggleSidebar();
-      } else if (mod && e.key === '`') {
+      } else if (key === '`' || key === 'j') {
         e.preventDefault();
         toggleTerminal();
-      } else if (mod && e.key === ',') {
+      } else if (key === ',') {
         e.preventDefault();
         window.dispatchEvent(new CustomEvent('open-settings'));
       }

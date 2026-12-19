@@ -1,10 +1,16 @@
 import { useConnectionStore } from '@/stores/connection-store';
 import { Terminal, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import { useLayoutStore } from '@/stores/layout-store';
+import { modKeyLabel } from '@/lib/utils';
 
 export function TitleBar() {
   const connectionState = useConnectionStore((s) => s.connectionState);
+  const savedConnections = useConnectionStore((s) => s.savedConnections);
   const { toggleSidebar, toggleTerminal, sidebarVisible } = useLayoutStore();
+
+  const connectionLabel = connectionState
+    ? savedConnections.find((c) => c.id === connectionState.connectionId)?.name ?? connectionState.connectionId
+    : '';
 
   return (
     <div
@@ -44,7 +50,7 @@ export function TitleBar() {
             <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-40" />
             <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_8px_emerald]" />
           </span>
-          <span className="max-w-40 truncate tabular-nums">{connectionState.connectionId}</span>
+          <span className="max-w-48 truncate" title={connectionLabel}>{connectionLabel}</span>
         </div>
       )}
 
@@ -52,14 +58,16 @@ export function TitleBar() {
         <button
           onClick={toggleSidebar}
           className="p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-accent hover:shadow-sm active:scale-95"
-          title={sidebarVisible ? 'Hide Sidebar' : 'Show Sidebar'}
+          title={sidebarVisible ? `Hide Sidebar (${modKeyLabel()}B)` : `Show Sidebar (${modKeyLabel()}B)`}
+          aria-label={sidebarVisible ? 'Hide Sidebar' : 'Show Sidebar'}
         >
           {sidebarVisible ? <PanelLeftClose className="w-4 h-4" /> : <PanelLeftOpen className="w-4 h-4" />}
         </button>
         <button
           onClick={toggleTerminal}
           className="p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-accent hover:shadow-sm active:scale-95"
-          title="Toggle Terminal"
+          title={`Toggle Terminal (${modKeyLabel()}J)`}
+          aria-label="Toggle Terminal"
         >
           <Terminal className="w-4 h-4" />
         </button>

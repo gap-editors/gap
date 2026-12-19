@@ -1,4 +1,4 @@
-import { Plus, Unplug, Trash2, Pencil, X, Loader2, RefreshCw, FolderOpen } from 'lucide-react';
+import { Plus, Unplug, Trash2, Pencil, X, Loader2, RefreshCw, FolderOpen, Server } from 'lucide-react';
 import { useConnectionStore } from '@/stores/connection-store';
 import { useFileExplorerStore } from '@/stores/file-explorer-store';
 import { cn } from '@/lib/utils';
@@ -15,6 +15,9 @@ export function ConnectionSidebar({ onNewConnection, onEditConnection }: Connect
   const loadDirectory = useFileExplorerStore((s) => s.loadDirectory);
   const currentPath = useFileExplorerStore((s) => s.currentPath);
 
+  const iconButtonClass =
+    'p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-accent active:scale-90 transition-colors';
+
   return (
     <div className="flex flex-col h-full">
       <div className="flex items-center justify-between px-4 py-2.5 shrink-0 border-b border-border/50">
@@ -25,21 +28,25 @@ export function ConnectionSidebar({ onNewConnection, onEditConnection }: Connect
           onClick={onNewConnection}
           className="p-1 rounded-md text-muted-foreground hover:text-foreground hover:bg-accent active:scale-90 cursor-pointer"
           title="New Connection"
+          aria-label="New Connection"
         >
           <Plus className="w-3.5 h-3.5" />
         </button>
       </div>
 
-      <div className="flex-1 overflow-y-auto py-1">
+      <div className="flex-1 overflow-y-auto px-2 py-2 space-y-1">
         {savedConnections.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-10 px-6 text-center text-muted-foreground">
             <div className="grid h-12 w-12 place-items-center rounded-2xl border border-border/60 bg-secondary/40">
               <Unplug className="w-5 h-5 opacity-60" strokeWidth={1.6} />
             </div>
             <p className="text-xs font-medium text-foreground/80 mt-3">No saved connections</p>
+            <p className="text-[11px] leading-relaxed text-muted-foreground/60 mt-1">
+              Add a server to connect over SSH
+            </p>
             <button
               onClick={onNewConnection}
-              className="text-[11px] font-medium text-primary hover:text-primary/80 mt-1.5 cursor-pointer"
+              className="text-[11px] font-medium text-primary hover:text-primary/80 mt-2.5 cursor-pointer"
             >
               Add a connection
             </button>
@@ -49,17 +56,18 @@ export function ConnectionSidebar({ onNewConnection, onEditConnection }: Connect
             const isActive = connectionState?.connectionId === conn.id;
             const status = isActive ? connectionState?.status : undefined;
             const isConnecting = status === 'connecting';
+            const isConnected = status === 'connected';
             const isError = status === 'error';
 
             return (
               <div
                 key={conn.id}
                 className={cn(
-                  'group relative flex items-center gap-3 px-4 py-2.5 cursor-pointer transition-all duration-200 select-none',
-                  'hover:bg-accent/40',
-                  isConnecting && 'bg-blue-500/5 hover:bg-blue-500/10',
-                  isError && 'bg-red-500/5 hover:bg-red-500/10',
-                  isActive && !isConnecting && !isError && 'bg-accent/20'
+                  'group relative flex items-center gap-3 rounded-xl border px-2.5 py-2.5 cursor-pointer transition-all duration-200 select-none',
+                  isConnected && 'border-emerald-500/20 bg-emerald-500/[0.06] hover:bg-emerald-500/[0.09]',
+                  isConnecting && 'border-sky-500/20 bg-sky-500/[0.06]',
+                  isError && 'border-red-500/20 bg-red-500/[0.06] hover:bg-red-500/[0.09]',
+                  !status && 'border-transparent hover:border-border/70 hover:bg-accent/40'
                 )}
                 onClick={async () => {
                   if (status === 'connecting' || status === 'connected') return;
@@ -75,52 +83,46 @@ export function ConnectionSidebar({ onNewConnection, onEditConnection }: Connect
                 }}
                 onContextMenu={(e) => e.preventDefault()}
               >
-                {/* Left indicator bar */}
+                {/* Icon with status badge */}
                 <div className={cn(
-                  'absolute left-0 top-1/2 -translate-y-1/2 w-0.5 h-6 rounded-full transition-colors',
-                  status === 'connected' && 'bg-green-500',
-                  isConnecting && 'bg-blue-400',
-                  isError && 'bg-red-400',
-                  !status && 'bg-transparent group-hover:bg-zinc-600'
-                )} />
-
-                {/* Icon */}
-                <div className={cn(
-                  'flex items-center justify-center w-8 h-8 rounded-lg shrink-0 transition-colors',
-                  status === 'connected' && 'bg-green-500/10 text-green-400',
-                  isConnecting && 'bg-blue-500/10 text-blue-400',
-                  isError && 'bg-red-500/10 text-red-400',
-                  !status && 'bg-zinc-800 text-muted-foreground group-hover:bg-zinc-700'
+                  'relative flex items-center justify-center w-9 h-9 rounded-xl shrink-0 transition-colors',
+                  isConnected && 'bg-emerald-500/12 text-emerald-400',
+                  isConnecting && 'bg-sky-500/12 text-sky-400',
+                  isError && 'bg-red-500/12 text-red-400',
+                  !status && 'bg-secondary text-muted-foreground group-hover:text-foreground'
                 )}>
                   {isConnecting ? (
                     <Loader2 className="w-4 h-4 animate-spin" />
                   ) : isError ? (
                     <Unplug className="w-4 h-4" />
                   ) : (
-                    <Unplug className="w-4 h-4" />
+                    <Server className="w-4 h-4" strokeWidth={1.8} />
+                  )}
+                  {isConnected && (
+                    <span className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-emerald-400 ring-2 ring-sidebar shadow-[0_0_8px_emerald]" />
                   )}
                 </div>
 
                 {/* Info */}
                 <div className="flex-1 min-w-0">
                   <div className={cn(
-                    'text-sm font-medium truncate',
+                    'text-[13px] font-medium truncate',
                     isError && 'text-red-400'
                   )}>
                     {conn.name}
                   </div>
-                  <div className="text-xs text-muted-foreground truncate">
+                  <div className="text-[11px] text-muted-foreground truncate mt-0.5">
                     {isConnecting ? (
-                      <span className="text-blue-400">Connecting...</span>
+                      <span className="text-sky-400">Connecting...</span>
                     ) : isError ? (
                       <span className="text-red-400/80">Click to retry</span>
-                    ) : status === 'connected' ? (
-                      <span className="text-green-400/80">Connected</span>
+                    ) : isConnected ? (
+                      <span className="text-emerald-400/90">Connected</span>
                     ) : (
                       `${conn.username}@${conn.host}`
                     )}
                   </div>
-                  {status === 'connected' && conn.workspacePath && (
+                  {isConnected && conn.workspacePath && (
                     <button
                       onClick={async (e) => {
                         e.stopPropagation();
@@ -129,8 +131,10 @@ export function ConnectionSidebar({ onNewConnection, onEditConnection }: Connect
                         }
                       }}
                       className={cn(
-                        'flex items-center gap-1 mt-1 text-xs truncate hover:text-blue-400 transition-colors cursor-pointer',
-                        conn.workspacePath === currentPath ? 'text-blue-400' : 'text-muted-foreground'
+                        'flex items-center gap-1 mt-1.5 px-1.5 py-0.5 -ml-1.5 rounded-md text-[11px] truncate max-w-full transition-colors cursor-pointer',
+                        conn.workspacePath === currentPath
+                          ? 'text-primary bg-primary/10'
+                          : 'text-muted-foreground hover:text-foreground hover:bg-accent/60'
                       )}
                       title={conn.workspacePath}
                     >
@@ -141,7 +145,7 @@ export function ConnectionSidebar({ onNewConnection, onEditConnection }: Connect
                 </div>
 
                 {/* Actions */}
-                <div className="flex items-center gap-1">
+                <div className="flex items-center gap-0.5 shrink-0">
                   {isConnecting && (
                     <button
                       onClick={(e) => {
@@ -150,6 +154,7 @@ export function ConnectionSidebar({ onNewConnection, onEditConnection }: Connect
                       }}
                       className="p-1.5 rounded-md text-muted-foreground hover:text-red-400 hover:bg-red-500/10 transition-colors"
                       title="Cancel"
+                      aria-label="Cancel connection"
                     >
                       <X className="w-4 h-4" />
                     </button>
@@ -161,28 +166,31 @@ export function ConnectionSidebar({ onNewConnection, onEditConnection }: Connect
                         e.stopPropagation();
                         connect(conn);
                       }}
-                      className="p-1.5 rounded-md text-muted-foreground hover:text-green-400 hover:bg-green-500/10 transition-colors"
+                      className="p-1.5 rounded-md text-muted-foreground hover:text-emerald-400 hover:bg-emerald-500/10 transition-colors"
                       title="Retry"
+                      aria-label="Retry connection"
                     >
                       <RefreshCw className="w-4 h-4" />
                     </button>
                   )}
 
                   {!isConnecting && !isError && (
-                    <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
-                      {status === 'connected' && (
+                    <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity duration-150">
+                      {isConnected && (
                         <button
                           onClick={(e) => { e.stopPropagation(); disconnect(); }}
-                          className="p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-accent transition-colors"
+                          className={iconButtonClass}
                           title="Disconnect"
+                          aria-label="Disconnect"
                         >
-                          <Unplug className="w-4 h-4" />
+                          <Unplug className="w-3.5 h-3.5" />
                         </button>
                       )}
                       <button
                         onClick={(e) => { e.stopPropagation(); onEditConnection(conn); }}
-                        className="p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-accent transition-colors"
+                        className={iconButtonClass}
                         title="Edit"
+                        aria-label="Edit connection"
                       >
                         <Pencil className="w-3.5 h-3.5" />
                       </button>
@@ -191,8 +199,9 @@ export function ConnectionSidebar({ onNewConnection, onEditConnection }: Connect
                           e.stopPropagation();
                           deleteConnection(conn.id);
                         }}
-                        className="p-1.5 rounded-md text-muted-foreground hover:text-red-400 hover:bg-red-500/10 transition-colors"
+                        className="p-1.5 rounded-md text-muted-foreground hover:text-red-400 hover:bg-red-500/10 active:scale-90 transition-colors"
                         title="Delete"
+                        aria-label="Delete connection"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>

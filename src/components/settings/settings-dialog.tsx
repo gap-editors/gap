@@ -3,6 +3,7 @@ import {
   DialogContent,
   DialogHeader,
   DialogTitle,
+  DialogDescription,
 } from '@/components/ui/dialog';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Input } from '@/components/ui/input';
@@ -11,8 +12,8 @@ import { Switch } from '@/components/ui/switch';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useSettingsStore } from '@/stores/settings-store';
 import { ACCENT_COLOR_PRESETS } from '@/types/settings';
-import { Moon, Sun, Monitor } from 'lucide-react';
-import { cn } from '@/lib/utils';
+import { Moon, Sun, Monitor, Check, Palette, Keyboard, PenLine, SlidersHorizontal } from 'lucide-react';
+import { cn, isMacPlatform, modKeyLabel } from '@/lib/utils';
 import { useEffect, useState } from 'react';
 
 interface SettingsDialogProps {
@@ -20,115 +21,135 @@ interface SettingsDialogProps {
   onOpenChange: (open: boolean) => void;
 }
 
+const tabTriggerClass =
+  "h-10 flex-none rounded-none px-3.5 text-[13px] font-medium text-muted-foreground hover:text-foreground data-active:text-foreground group-data-horizontal/tabs:after:bottom-[-1px] group-data-horizontal/tabs:after:h-[2px] group-data-horizontal/tabs:after:bg-primary group-data-horizontal/tabs:after:shadow-[0_0_10px_var(--glow)] transition-colors";
+
 export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
   const { settings, updateEditorSettings, updateThemeSettings, updateKeyboardSettings } =
     useSettingsStore();
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[620px] h-[540px] bg-card border-border p-0 gap-0">
-        <DialogHeader className="px-6 py-4 border-b border-border">
-          <DialogTitle>Settings</DialogTitle>
+      <DialogContent className="sm:max-w-[640px] h-[min(600px,84vh)] bg-card border-border p-0 gap-0 overflow-hidden flex flex-col">
+        <DialogHeader className="px-6 pt-5 pb-4 border-b border-border/60 space-y-1.5 shrink-0">
+          <DialogTitle className="flex items-center gap-2.5">
+            <span className="grid h-8 w-8 place-items-center rounded-lg bg-primary/12 text-primary ring-1 ring-inset ring-primary/20">
+              <SlidersHorizontal className="w-4 h-4" />
+            </span>
+            Settings
+          </DialogTitle>
+          <DialogDescription className="pl-[42px] text-xs text-muted-foreground">
+            Personalize the editor, appearance and shortcuts.
+          </DialogDescription>
         </DialogHeader>
 
-        <Tabs defaultValue="editor" className="flex-1 flex flex-col min-h-0">
-          <TabsList className="w-full justify-start rounded-none border-b border-border bg-transparent p-0 h-auto">
-            <TabsTrigger
-              value="editor"
-              className="rounded-none border-b-2 border-transparent data-[state=active]:border-primary data-[state=active]:bg-transparent px-4 py-2"
-            >
+        <Tabs defaultValue="editor" className="flex-1 flex flex-col min-h-0 gap-0">
+          <TabsList
+            variant="line"
+            className="w-full justify-start rounded-none border-b border-border/60 bg-transparent px-3 h-auto gap-1 shrink-0"
+          >
+            <TabsTrigger value="editor" className={tabTriggerClass}>
+              <PenLine className="w-3.5 h-3.5" />
               Editor
             </TabsTrigger>
-            <TabsTrigger
-              value="theme"
-              className="rounded-none border-b-2 border-transparent data-[state=active]:border-primary data-[state=active]:bg-transparent px-4 py-2"
-            >
+            <TabsTrigger value="theme" className={tabTriggerClass}>
+              <Palette className="w-3.5 h-3.5" />
               Theme
             </TabsTrigger>
-            <TabsTrigger
-              value="keyboard"
-              className="rounded-none border-b-2 border-transparent data-[state=active]:border-primary data-[state=active]:bg-transparent px-4 py-2"
-            >
+            <TabsTrigger value="keyboard" className={tabTriggerClass}>
+              <Keyboard className="w-3.5 h-3.5" />
               Keyboard
             </TabsTrigger>
           </TabsList>
 
-          <TabsContent value="editor" className="flex-1 overflow-y-auto p-6 mt-0">
+          <TabsContent value="editor" className="flex-1 overflow-y-auto px-6 py-5 mt-0">
             <div className="grid gap-5">
-              <div className="grid grid-cols-2 gap-4">
-                <div className="grid gap-2">
-                  <Label>Font Size</Label>
-                  <Select
-                    value={String(settings.editor.fontSize)}
-                    onValueChange={(v) => updateEditorSettings({ fontSize: parseInt(v ?? '14') })}
-                  >
-                    <SelectTrigger className="bg-background border-border">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {[10, 11, 12, 13, 14, 15, 16, 18, 20, 22, 24].map((s) => (
-                        <SelectItem key={s} value={String(s)}>{s}px</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+              {/* Typography & layout */}
+              <div className="rounded-xl border border-border/60 bg-background/40 p-4 grid gap-4">
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="grid gap-2">
+                    <Label>Font Size</Label>
+                    <Select
+                      value={String(settings.editor.fontSize)}
+                      onValueChange={(v) => updateEditorSettings({ fontSize: parseInt(v ?? '14') })}
+                    >
+                      <SelectTrigger className="bg-background border-border w-full">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {[10, 11, 12, 13, 14, 15, 16, 18, 20, 22, 24].map((s) => (
+                          <SelectItem key={s} value={String(s)}>{s}px</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  <div className="grid gap-2">
+                    <Label>Tab Size</Label>
+                    <Select
+                      value={String(settings.editor.tabSize)}
+                      onValueChange={(v) => updateEditorSettings({ tabSize: parseInt(v ?? '4') })}
+                    >
+                      <SelectTrigger className="bg-background border-border w-full">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {[2, 4, 8].map((s) => (
+                          <SelectItem key={s} value={String(s)}>{s} spaces</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
                 </div>
 
                 <div className="grid gap-2">
-                  <Label>Tab Size</Label>
-                  <Select
-                    value={String(settings.editor.tabSize)}
-                    onValueChange={(v) => updateEditorSettings({ tabSize: parseInt(v ?? '4') })}
-                  >
-                    <SelectTrigger className="bg-background border-border">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {[2, 4, 8].map((s) => (
-                        <SelectItem key={s} value={String(s)}>{s} spaces</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                  <Label>Font Family</Label>
+                  <Input
+                    value={settings.editor.fontFamily}
+                    onChange={(e) => updateEditorSettings({ fontFamily: e.target.value })}
+                    spellCheck={false}
+                    className="bg-background border-border"
+                  />
                 </div>
               </div>
 
-              <div className="grid gap-2">
-                <Label>Font Family</Label>
-                <Input
-                  value={settings.editor.fontFamily}
-                  onChange={(e) => updateEditorSettings({ fontFamily: e.target.value })}
-                  className="bg-background border-border"
-                />
-              </div>
-
-              <div className="space-y-3">
+              {/* Behaviour */}
+              <div className="rounded-xl border border-border/60 bg-background/40 px-4 divide-y divide-border/50">
                 <SettingSwitch
                   label="Show Line Numbers"
+                  description="Display line numbers in the editor gutter"
                   checked={settings.editor.showLineNumbers}
                   onCheckedChange={(v) => updateEditorSettings({ showLineNumbers: v })}
                 />
                 <SettingSwitch
                   label="Word Wrap"
+                  description="Wrap long lines to fit the editor width"
                   checked={settings.editor.wordWrap}
                   onCheckedChange={(v) => updateEditorSettings({ wordWrap: v })}
                 />
                 <SettingSwitch
                   label="Use Spaces"
+                  description="Insert spaces instead of tabs when pressing Tab"
                   checked={settings.editor.useSpaces}
                   onCheckedChange={(v) => updateEditorSettings({ useSpaces: v })}
                 />
                 <SettingSwitch
                   label="Auto Save"
+                  description="Automatically write modified files after a short delay"
                   checked={settings.editor.autoSave}
                   onCheckedChange={(v) => updateEditorSettings({ autoSave: v })}
                 />
                 {settings.editor.autoSave && (
-                  <div className="flex items-center justify-between pl-4 border-l-2 border-border">
-                    <Label className="text-sm font-normal text-muted-foreground">Auto Save Interval</Label>
+                  <div className="flex items-center justify-between py-3 pl-3 animate-in fade-in-0 slide-in-from-top-1 duration-200">
+                    <div className="flex items-center gap-2">
+                      <span className="h-3 w-px bg-primary/50" />
+                      <Label className="text-[13px] font-normal text-muted-foreground">Auto Save Interval</Label>
+                    </div>
                     <Select
                       value={String(settings.editor.autoSaveInterval)}
                       onValueChange={(v) => updateEditorSettings({ autoSaveInterval: parseInt(v ?? '2') })}
                     >
-                      <SelectTrigger className="w-24 bg-background border-border">
+                      <SelectTrigger className="h-8 w-24 bg-background border-border">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -163,15 +184,18 @@ export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
             </div>
           </TabsContent>
 
-          <TabsContent value="theme" className="flex-1 overflow-y-auto p-6 mt-0">
-            <div className="grid gap-6">
+          <TabsContent value="theme" className="flex-1 overflow-y-auto px-6 py-5 mt-0">
+            <div className="grid gap-5">
               {/* Theme Mode — Visual Card Selector */}
-              <div className="grid gap-3">
-                <Label className="text-sm font-medium">Appearance</Label>
+              <div className="rounded-xl border border-border/60 bg-background/40 p-4 grid gap-3">
+                <div className="space-y-1">
+                  <Label className="text-[13px] font-medium">Appearance</Label>
+                  <p className="text-[11px] text-muted-foreground/80">Choose how Gap looks on this device</p>
+                </div>
                 <div className="grid grid-cols-3 gap-3">
                   <ThemeModeCard
                     mode="dark"
-                    icon={<Moon className="w-5 h-5" />}
+                    icon={<Moon className="w-4 h-4" />}
                     label="Dark"
                     description="Always dark"
                     selected={settings.theme.themeMode === 'dark'}
@@ -179,7 +203,7 @@ export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
                   />
                   <ThemeModeCard
                     mode="light"
-                    icon={<Sun className="w-5 h-5" />}
+                    icon={<Sun className="w-4 h-4" />}
                     label="Light"
                     description="Always light"
                     selected={settings.theme.themeMode === 'light'}
@@ -187,7 +211,7 @@ export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
                   />
                   <ThemeModeCard
                     mode="system"
-                    icon={<Monitor className="w-5 h-5" />}
+                    icon={<Monitor className="w-4 h-4" />}
                     label="System"
                     description="Follow OS"
                     selected={settings.theme.themeMode === 'system'}
@@ -197,34 +221,42 @@ export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
               </div>
 
               {/* Accent Color Selector */}
-              <div className="grid gap-3">
-                <Label className="text-sm font-medium">Accent Color</Label>
-                <div className="flex flex-wrap gap-3">
+              <div className="rounded-xl border border-border/60 bg-background/40 p-4 grid gap-3">
+                <div className="space-y-1">
+                  <Label className="text-[13px] font-medium">Accent Color</Label>
+                  <p className="text-[11px] text-muted-foreground/80">Tints highlights, focus rings and status indicators</p>
+                </div>
+                <div className="flex flex-wrap gap-2">
                   {ACCENT_COLOR_PRESETS.map((preset) => {
                     const isSelected = settings.theme.accentColor.toLowerCase() === preset.name.toLowerCase();
                     // For Zinc (gray), use 0 chroma to display actual gray
                     const bgColor = preset.hue === null
                       ? 'oklch(0.55 0 0)'
-                      : `oklch(0.55 0.16 ${preset.hue})`;
+                      : `oklch(0.6 0.17 ${preset.hue})`;
                     return (
                       <button
                         key={preset.name}
+                        type="button"
+                        aria-pressed={isSelected}
+                        aria-label={`${preset.name} accent color`}
                         onClick={() => updateThemeSettings({ accentColor: preset.name.toLowerCase() })}
-                        className={cn(
-                          'group flex flex-col items-center gap-1.5 transition-all',
-                        )}
+                        className="group flex flex-col items-center gap-1.5 rounded-lg px-1.5 py-1 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
                       >
-                        <div
+                        <span
                           className={cn(
-                            'w-9 h-9 rounded-full transition-all ring-2 ring-offset-2 ring-offset-card',
+                            'grid h-9 w-9 place-items-center rounded-full ring-2 ring-offset-2 ring-offset-card transition-all duration-200',
                             isSelected
-                              ? 'ring-primary scale-110'
-                              : 'ring-transparent hover:ring-muted-foreground/30 hover:scale-105'
+                              ? 'ring-primary scale-105'
+                              : 'ring-transparent group-hover:ring-muted-foreground/30 group-hover:scale-105'
                           )}
                           style={{ backgroundColor: bgColor }}
-                        />
+                        >
+                          {isSelected && (
+                            <Check className="w-4 h-4 text-white drop-shadow animate-in zoom-in-50 fade-in-0 duration-150" strokeWidth={3} />
+                          )}
+                        </span>
                         <span className={cn(
-                          'text-xs transition-colors',
+                          'text-[11px] transition-colors',
                           isSelected ? 'text-foreground font-medium' : 'text-muted-foreground group-hover:text-foreground'
                         )}>
                           {preset.name}
@@ -237,49 +269,58 @@ export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
             </div>
           </TabsContent>
 
-          <TabsContent value="keyboard" className="flex-1 overflow-y-auto p-6 mt-0">
-            <div className="space-y-4">
-              <div className="flex items-center justify-between py-2">
-                <span className="text-sm">Open Settings</span>
-                <kbd className="px-2 py-0.5 bg-secondary rounded text-xs text-muted-foreground font-mono">
-                  {navigator.platform.includes('Mac') ? 'Cmd' : 'Ctrl'}+,
-                </kbd>
-              </div>
-              <div className="flex items-center justify-between py-2">
-                <span className="text-sm">Save File</span>
-                <kbd className="px-2 py-0.5 bg-secondary rounded text-xs text-muted-foreground font-mono">
-                  {navigator.platform.includes('Mac') ? 'Cmd' : 'Ctrl'}+S
-                </kbd>
-              </div>
-              <div className="flex items-center justify-between py-2">
-                <span className="text-sm">Close Tab</span>
-                <kbd className="px-2 py-0.5 bg-secondary rounded text-xs text-muted-foreground font-mono">
-                  {navigator.platform.includes('Mac') ? 'Cmd' : 'Ctrl'}+W
-                </kbd>
-              </div>
-              <div className="flex items-center justify-between py-2">
-                <span className="text-sm">Toggle Sidebar</span>
-                <kbd className="px-2 py-0.5 bg-secondary rounded text-xs text-muted-foreground font-mono">
-                  {navigator.platform.includes('Mac') ? 'Cmd' : 'Ctrl'}+B
-                </kbd>
-              </div>
-              <div className="flex items-center justify-between py-2">
-                <span className="text-sm">Toggle Terminal</span>
-                <kbd className="px-2 py-0.5 bg-secondary rounded text-xs text-muted-foreground font-mono">
-                  {navigator.platform.includes('Mac') ? 'Cmd' : 'Ctrl'}+`
-                </kbd>
+          <TabsContent value="keyboard" className="flex-1 overflow-y-auto px-6 py-5 mt-0">
+            <div className="grid gap-5">
+              <div className="rounded-xl border border-border/60 bg-background/40 px-4 divide-y divide-border/50">
+                {[
+                  { label: 'Save File', description: 'Write changes to the remote file', keys: [modKeyLabel(), 'S'] },
+                  { label: 'Close Tab', description: 'Close the active editor tab', keys: [modKeyLabel(), 'W'] },
+                  { label: 'Toggle Sidebar', description: 'Show or hide the sidebar', keys: [modKeyLabel(), 'B'] },
+                  { label: 'Toggle Terminal', description: 'Show or hide the terminal panel', keys: [modKeyLabel(), 'J'] },
+                  { label: 'Open Settings', description: 'Open this settings dialog', keys: [modKeyLabel(), ','] },
+                ].map(({ label, description, keys }) => (
+                  <div key={label} className="flex items-center justify-between gap-4 py-3">
+                    <div className="min-w-0">
+                      <div className="text-[13px] text-foreground">{label}</div>
+                      <div className="text-[11px] text-muted-foreground/80 mt-0.5">{description}</div>
+                    </div>
+                    <div className="flex items-center gap-1 shrink-0">
+                      {keys.map((key, i) => (
+                        <span key={i} className="flex items-center gap-1">
+                          {i > 0 && <span className="text-muted-foreground/40 text-[10px]">+</span>}
+                          <Kbd>{key}</Kbd>
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                ))}
               </div>
 
-              <SettingSwitch
-                label="Enable Keyboard Shortcuts"
-                checked={settings.keyboard.enableShortcuts}
-                onCheckedChange={(v) => updateKeyboardSettings({ enableShortcuts: v })}
-              />
+              <div className="rounded-xl border border-border/60 bg-background/40 px-4 divide-y divide-border/50">
+                <SettingSwitch
+                  label="Enable Keyboard Shortcuts"
+                  description={isMacPlatform() ? 'Use ⌘ with the keys listed above' : 'Use Ctrl with the keys listed above'}
+                  checked={settings.keyboard.enableShortcuts}
+                  onCheckedChange={(v) => updateKeyboardSettings({ enableShortcuts: v })}
+                />
+              </div>
+
+              <p className="text-[11px] leading-relaxed text-muted-foreground/70 px-1">
+                Tip: drag panel edges to resize, double-click a resizer to reset, and middle-click a tab to close it.
+              </p>
             </div>
           </TabsContent>
         </Tabs>
       </DialogContent>
     </Dialog>
+  );
+}
+
+function Kbd({ children }: { children: React.ReactNode }) {
+  return (
+    <kbd className="inline-flex h-5 min-w-5 items-center justify-center rounded-[5px] border border-border/70 bg-secondary/70 px-1.5 font-sans text-[10px] font-medium text-muted-foreground shadow-[0_1px_0_rgba(0,0,0,0.25)]">
+      {children}
+    </kbd>
   );
 }
 
@@ -320,63 +361,87 @@ function ThemeModeCard({
 
   return (
     <button
+      type="button"
+      aria-pressed={selected}
       onClick={onClick}
       className={cn(
-        'flex flex-col items-center gap-2 p-3 rounded-lg border-2 transition-all cursor-pointer',
+        'group relative flex flex-col items-center gap-1.5 rounded-xl border-2 p-3 transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-offset-2 focus-visible:ring-offset-card',
         selected
-          ? 'border-primary bg-primary/5'
-          : 'border-border hover:border-muted-foreground/30 hover:bg-accent/50'
+          ? 'border-primary/70 bg-primary/[0.06] shadow-[0_8px_26px_-18px_var(--glow)]'
+          : 'border-border/70 bg-background/30 hover:border-border hover:bg-accent/40'
       )}
     >
+      {selected && (
+        <span className="absolute right-2 top-2 grid h-4 w-4 place-items-center rounded-full bg-primary text-primary-foreground animate-in zoom-in-50 fade-in-0 duration-150">
+          <Check className="w-2.5 h-2.5" strokeWidth={3} />
+        </span>
+      )}
+
       {/* Mini preview swatch */}
       <div
         className={cn(
-          'w-full h-10 rounded-md overflow-hidden flex gap-0.5 p-1',
-          isDarkPreview ? 'bg-[oklch(0.145_0_0)]' : 'bg-[oklch(0.97_0_0)]'
+          'w-full h-12 rounded-lg overflow-hidden flex gap-0.5 p-1 ring-1 ring-inset',
+          isDarkPreview
+            ? 'bg-[oklch(0.168_0.014_265)] ring-white/[0.06]'
+            : 'bg-[oklch(0.985_0.004_265)] ring-black/[0.06]'
         )}
       >
         {/* Simulated sidebar */}
         <div className={cn(
-          'w-2.5 rounded-sm',
-          isDarkPreview ? 'bg-[oklch(0.205_0_0)]' : 'bg-[oklch(0.935_0_0)]'
+          'w-3 rounded-[4px]',
+          isDarkPreview ? 'bg-[oklch(0.22_0.016_265)]' : 'bg-[oklch(0.95_0.008_265)]'
         )} />
         {/* Simulated content area */}
         <div className={cn(
-          'flex-1 rounded-sm flex flex-col gap-0.5 p-0.5',
-          isDarkPreview ? 'bg-[oklch(0.205_0_0)]' : 'bg-[oklch(0.935_0_0)]'
+          'flex-1 rounded-[4px] flex flex-col justify-center gap-1 px-1.5',
+          isDarkPreview ? 'bg-[oklch(0.212_0.018_265)]' : 'bg-[oklch(0.97_0.008_265)]'
         )}>
           <div className={cn(
             'h-1 rounded-full w-3/4',
-            isDarkPreview ? 'bg-[oklch(0.708_0_0)]' : 'bg-[oklch(0.456_0_0)]'
+            isDarkPreview ? 'bg-[oklch(0.66_0.16_264)]' : 'bg-[oklch(0.55_0.162_264)]'
           )} />
           <div className={cn(
             'h-1 rounded-full w-1/2',
-            isDarkPreview ? 'bg-[oklch(0.408_0_0)]' : 'bg-[oklch(0.756_0_0)]'
+            isDarkPreview ? 'bg-[oklch(0.55_0.022_265)]' : 'bg-[oklch(0.72_0.025_265)]'
           )} />
         </div>
       </div>
       <div className="flex items-center gap-1.5 text-foreground">
         {icon}
-        <span className="text-sm font-medium">{label}</span>
+        <span className="text-[13px] font-medium">{label}</span>
       </div>
-      <span className="text-xs text-muted-foreground">{description}</span>
+      <span className="text-[11px] text-muted-foreground">{description}</span>
     </button>
   );
 }
 
 function SettingSwitch({
   label,
+  description,
   checked,
   onCheckedChange,
 }: {
   label: string;
+  description?: string;
   checked: boolean;
   onCheckedChange: (v: boolean) => void;
 }) {
   return (
-    <div className="flex items-center justify-between">
-      <Label className="text-sm font-normal">{label}</Label>
-      <Switch checked={checked} onCheckedChange={onCheckedChange} />
+    <div
+      className="flex items-center justify-between gap-4 py-2.5 cursor-pointer select-none"
+      onClick={() => onCheckedChange(!checked)}
+    >
+      <div className="min-w-0">
+        <Label className="text-[13px] font-normal text-foreground cursor-pointer">{label}</Label>
+        {description && (
+          <p className="text-[11px] leading-relaxed text-muted-foreground/80 mt-0.5">{description}</p>
+        )}
+      </div>
+      <Switch
+        checked={checked}
+        onCheckedChange={onCheckedChange}
+        onClick={(e) => e.stopPropagation()}
+      />
     </div>
   );
 }

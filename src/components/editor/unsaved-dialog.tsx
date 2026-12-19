@@ -1,5 +1,12 @@
 import { FileText, Save } from 'lucide-react';
 import { useEditorStore } from '@/stores/editor-store';
+import {
+  Dialog,
+  DialogContent,
+  DialogTitle,
+  DialogDescription,
+} from '@/components/ui/dialog';
+import { Button } from '@/components/ui/button';
 
 export function UnsavedDialog() {
   const { pendingClose, tabs, confirmClose, cancelPendingClose } = useEditorStore();
@@ -22,49 +29,55 @@ export function UnsavedDialog() {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center">
-      {/* Backdrop */}
-      <div
-        className="absolute inset-0 bg-black/60 backdrop-blur-sm"
-        onClick={cancelPendingClose}
-      />
-
-      {/* Dialog */}
-      <div className="relative bg-card border border-border rounded-xl shadow-2xl w-full max-w-md mx-4 overflow-hidden">
-        {/* Header */}
-        <div className="flex items-center gap-3 px-5 py-4 border-b border-border">
-          <div className="flex items-center justify-center w-10 h-10 rounded-lg bg-amber-500/10 text-amber-400">
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) cancelPendingClose();
+      }}
+    >
+      <DialogContent
+        showCloseButton={false}
+        className="sm:max-w-md bg-card border-border p-0 gap-0 overflow-hidden"
+      >
+        <div className="flex items-start gap-3.5 px-5 pt-5 pb-4">
+          <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-amber-500/12 text-amber-400 ring-1 ring-inset ring-amber-500/20">
             <FileText className="w-5 h-5" />
           </div>
-          <div>
-            <h3 className="text-sm font-semibold text-foreground">Unsaved Changes</h3>
-            <p className="text-xs text-muted-foreground">{getMessage()}</p>
+          <div className="min-w-0 flex-1 pt-0.5">
+            <DialogTitle>Unsaved Changes</DialogTitle>
+            <DialogDescription className="mt-1.5 text-[13px] leading-relaxed">
+              {getMessage()}
+            </DialogDescription>
           </div>
         </div>
 
-        {/* Actions */}
-        <div className="flex gap-2 px-5 py-4 bg-muted/50">
-          <button
+        <div className="flex items-center gap-2 px-5 py-4 border-t border-border/60 bg-muted/30">
+          <Button
+            type="button"
+            variant="secondary"
+            className="flex-1"
             onClick={cancelPendingClose}
-            className="flex-1 px-4 py-2 text-sm font-medium text-muted-foreground hover:text-foreground bg-secondary hover:bg-secondary/80 rounded-lg transition-colors"
           >
             Cancel
-          </button>
-          <button
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            className="flex-1 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
             onClick={() => confirmClose(false)}
-            className="flex-1 px-4 py-2 text-sm font-medium text-muted-foreground hover:text-destructive bg-secondary hover:bg-destructive/10 rounded-lg transition-colors"
           >
             Don't Save
-          </button>
-          <button
+          </Button>
+          <Button
+            type="button"
+            className="flex-1"
             onClick={() => confirmClose(true)}
-            className="flex-1 flex items-center justify-center gap-2 px-4 py-2 text-sm font-medium text-primary-foreground bg-primary hover:bg-primary/90 rounded-lg transition-colors"
           >
             <Save className="w-4 h-4" />
             Save
-          </button>
+          </Button>
         </div>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }
