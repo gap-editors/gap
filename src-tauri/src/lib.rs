@@ -7,9 +7,11 @@ mod storage;
 
 use std::sync::Arc;
 
+use tauri::Manager;
+#[cfg(desktop)]
 use tauri::{
-    menu::{Menu, MenuItem, Submenu, PredefinedMenuItem},
-    Emitter, Manager, Runtime,
+    menu::{Menu, MenuItem, PredefinedMenuItem, Submenu},
+    Emitter, Runtime,
 };
 
 use commands::terminal::ShellManager;
@@ -24,12 +26,17 @@ pub struct AppState {
     pub lsp: Arc<LspManager>,
 }
 
-// Menu item IDs
+// Menu item IDs (desktop only; mobile has no native menu bar)
+#[cfg(desktop)]
 const MENU_OPEN_FILE: &str = "open-file";
+#[cfg(desktop)]
 const MENU_OPEN_FOLDER: &str = "open-folder";
+#[cfg(desktop)]
 const MENU_NEW_FILE: &str = "new-file";
+#[cfg(desktop)]
 const MENU_CLEAR_RECENT: &str = "clear-recent";
 
+#[cfg(desktop)]
 fn create_app_menu<R: Runtime, M: Manager<R>>(manager: &M) -> Result<Menu<R>, tauri::Error> {
     // App menu (macOS standard)
     let app_menu = Submenu::with_items(
@@ -135,13 +142,16 @@ pub fn run() {
                 .set_config_dir(app_data_dir)
                 .expect("failed to set config dir");
 
-            // Set up menu
-            let menu = create_app_menu(app)?;
-            app.set_menu(menu)?;
+            // Set up menu (desktop only; mobile has no native menu bar)
+            #[cfg(desktop)]
+            {
+                let menu = create_app_menu(app)?;
+                app.set_menu(menu)?;
 
-            app.on_menu_event(move |app, event| {
-                handle_menu_event(app, event);
-            });
+                app.on_menu_event(move |app, event| {
+                    handle_menu_event(app, event);
+                });
+            }
 
             Ok(())
         })
@@ -212,6 +222,7 @@ pub fn run() {
         .expect("error while running tauri application");
 }
 
+#[cfg(desktop)]
 fn handle_menu_event(app: &tauri::AppHandle, event: tauri::menu::MenuEvent) {
     match event.id.as_ref() {
         MENU_OPEN_FILE => {

@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 use std::io::{Read, Write};
-use std::sync::{Arc, RwLock};
+use std::sync::RwLock;
 
 use tauri::{AppHandle, Emitter, State};
 
@@ -57,20 +57,23 @@ pub async fn start_shell(
         None
     };
 
+    #[cfg(all(unix, not(target_os = "android")))]
     let sid_clone = sid.clone();
     tokio::task::spawn_blocking(move || -> Result<String, AppError> {
         if let Some(cwd) = local_cwd {
-            let (write_tx, write_rx) = std::sync::mpsc::sync_channel::<TerminalMessage>(256);
+            // Android has no desktop shell/PTY; the mobile app only edits local
+            // files through the filesystem commands.
+            #[cfg(all(unix, not(target_os = "android")))]
             {
-                let mut shells = shell_manager
-                    .shells
-                    .write()
-                    .map_err(|e| AppError::Connection(e.to_string()))?;
-                shells.insert(sid_clone.clone(), ShellSession { write_tx });
-            }
+                let (write_tx, write_rx) = std::sync::mpsc::sync_channel::<TerminalMessage>(256);
+                {
+                    let mut shells = shell_manager
+                        .shells
+                        .write()
+                        .map_err(|e| AppError::Connection(e.to_string()))?;
+                    shells.insert(sid_clone.clone(), ShellSession { write_tx });
+                }
 
-            #[cfg(unix)]
-            {
                 let out_app = app.clone();
                 let close_app = app.clone();
                 let out_sid = sid_clone.clone();
@@ -115,13 +118,11 @@ pub async fn start_shell(
                 return Ok(sid_clone);
             }
 
-            #[cfg(not(unix))]
+            #[cfg(any(not(unix), target_os = "android"))]
             {
-                if let Ok(mut shells) = shell_manager.shells.write() {
-                    shells.remove(&sid_clone);
-                }
+                let _ = cwd;
                 return Err(AppError::Connection(
-                    "Local terminal is only supported on Unix platforms".to_string(),
+                    "Local terminal is only supported on desktop Unix platforms".to_string(),
                 ));
             }
         }
@@ -461,7 +462,7 @@ pub async fn check_connection_alive(
 /// Spawn an interactive shell attached to a fresh PTY (local folder mode).
 /// Output is delivered through `on_output`; `on_closed` fires once when the
 /// shell ends and `on_cleanup` removes the session from the manager.
-#[cfg(unix)]
+#[cfg(all(unix, not(target_os = "android")))]
 fn spawn_local_pty(
     cols: u32,
     rows: u32,
@@ -593,7 +594,7 @@ fn spawn_local_pty(
     Ok(())
 }
 
-#[cfg(all(test, unix))]
+#[cfg(all(test, unix, not(target_os = "android")))]
 mod local_pty_tests {
     use super::*;
     use std::sync::atomic::{AtomicBool, Ordering};
