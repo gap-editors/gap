@@ -121,3 +121,23 @@ export function groupProblems(problems: ProblemItem[]): ProblemGroup[] {
   }
   return Array.from(groups.values());
 }
+
+const SEVERITY_NAMES: Record<ProblemSeverity, string> = {
+  1: 'error',
+  2: 'warning',
+  3: 'info',
+  4: 'hint',
+};
+
+/** Single-line text copied via "Copy Problem". */
+export function formatProblemLine(problem: ProblemItem): string {
+  const message = problem.message.replace(/\s+/g, ' ').trim();
+  const meta = [problem.source, problem.code].filter(Boolean).join(' ');
+  const location = `${problem.relativePath}:${problem.line}:${problem.column}`;
+  return `${location}: ${SEVERITY_NAMES[problem.severity]}: ${message}${meta ? ` [${meta}]` : ''}`;
+}
+
+/** Newline-separated text copied via "Copy All Problems". */
+export function formatProblemsForClipboard(problems: ProblemItem[]): string {
+  return problems.map(formatProblemLine).join('\n');
+}

@@ -25,6 +25,35 @@ export function modKeyLabel() {
   return isMacPlatform() ? "⌘" : "Ctrl"
 }
 
+/** Copy text to the clipboard, falling back to a hidden textarea when needed. */
+export async function copyText(text: string): Promise<boolean> {
+  try {
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // Permission/secure-context failure: fall through to the legacy path.
+  }
+  try {
+    const textarea = document.createElement('textarea');
+    textarea.value = text;
+    textarea.setAttribute('readonly', '');
+    textarea.style.position = 'fixed';
+    textarea.style.top = '-9999px';
+    textarea.style.left = '-9999px';
+    textarea.style.opacity = '0';
+    document.body.appendChild(textarea);
+    textarea.focus();
+    textarea.select();
+    const copied = document.execCommand('copy');
+    textarea.remove();
+    return copied;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Human-readable message for rejected Tauri commands. Tauri serializes errors
  * as `{ kind, message }` objects, which `String(error)` would flatten to

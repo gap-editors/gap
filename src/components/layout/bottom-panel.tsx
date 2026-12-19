@@ -63,10 +63,6 @@ export function BottomPanel() {
   const counts = countProblems(problems);
 
   const selectTab = (tab: BottomPanelTab) => setBottomPanelTab(tab);
-  const openTerminalSession = (sessionId: string) => {
-    activateSession(sessionId);
-    selectTab('terminal');
-  };
   const newTerminal = () => {
     selectTab('terminal');
     void createSession();
@@ -74,7 +70,7 @@ export function BottomPanel() {
 
   return (
     <div className="flex h-full flex-col bg-background">
-      {/* Bottom panel tabs + terminal session switcher */}
+      {/* Panel-level tabs: Problems / Terminal */}
       <div className="flex h-9 shrink-0 items-stretch border-b border-border/80 bg-sidebar/75">
         <div className="flex shrink-0 items-stretch" role="tablist" aria-label="Bottom panel">
           <PanelTabButton
@@ -108,71 +104,7 @@ export function BottomPanel() {
 
         <div className="my-1.5 w-px shrink-0 bg-border/60" />
 
-        {bottomPanelTab === 'terminal' ? (
-          <div className="flex min-w-0 flex-1 items-stretch overflow-x-auto no-scrollbar">
-            {sessions.map((session) => {
-              const isActive = session.id === activeSessionId;
-              return (
-                <div
-                  key={session.id}
-                  role="tab"
-                  aria-selected={isActive}
-                  className={cn(
-                    'group relative flex h-full shrink-0 items-center gap-2 border-r border-border/50 px-3 text-xs font-medium tracking-[-0.005em] transition-colors duration-150 cursor-pointer',
-                    isActive
-                      ? 'bg-background text-foreground'
-                      : 'text-muted-foreground/75 hover:bg-accent/25 hover:text-foreground'
-                  )}
-                  onClick={() => openTerminalSession(session.id)}
-                >
-                  {isActive && (
-                    <span className="pointer-events-none absolute inset-0 bg-gradient-to-b from-primary/[0.06] via-transparent to-transparent" />
-                  )}
-                  <TerminalIcon
-                    className={cn(
-                      'relative h-3.5 w-3.5 transition-colors',
-                      isActive ? 'text-primary' : 'text-muted-foreground/70'
-                    )}
-                    strokeWidth={1.8}
-                  />
-                  <span className="relative max-w-32 truncate">{session.name}</span>
-                  {!session.isConnected && (
-                    <span
-                      className="relative h-1.5 w-1.5 rounded-full bg-muted-foreground/40"
-                      title="Disconnected"
-                    />
-                  )}
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      closeSession(session.id);
-                    }}
-                    className={cn(
-                      'relative grid h-5 w-5 shrink-0 place-items-center rounded-md transition-all duration-150 hover:bg-accent hover:text-foreground active:scale-90 cursor-pointer',
-                      isActive
-                        ? 'opacity-60 hover:opacity-100'
-                        : 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100'
-                    )}
-                    aria-label={`Close ${session.name}`}
-                    title="Close terminal"
-                  >
-                    <X className="h-3 w-3" />
-                  </button>
-                </div>
-              );
-            })}
-            <button
-              type="button"
-              onClick={newTerminal}
-              className="my-auto mx-1.5 grid h-7 w-7 shrink-0 place-items-center rounded-lg text-muted-foreground/80 transition-colors hover:bg-accent hover:text-foreground active:scale-90 cursor-pointer"
-              title="New Terminal"
-              aria-label="New Terminal"
-            >
-              <Plus className="h-3.5 w-3.5" />
-            </button>
-          </div>
-        ) : (
+        {bottomPanelTab === 'problems' ? (
           <div className="flex min-w-0 flex-1 items-center gap-3 px-3 text-[11px] font-medium select-none">
             <span
               className={cn(
@@ -204,8 +136,105 @@ export function BottomPanel() {
               </span>
             )}
           </div>
+        ) : (
+          <div className="min-w-0 flex-1" />
         )}
       </div>
+
+      {/* Terminal session tab strip — separate hierarchy from panel tabs, with its own active underline */}
+      {bottomPanelTab === 'terminal' && (
+        <div className="flex h-8 shrink-0 items-stretch border-b border-border/60 bg-sidebar/45">
+          {sessions.length === 0 ? (
+            <div className="flex min-w-0 flex-1 items-center">
+              <button
+                type="button"
+                onClick={newTerminal}
+                className="flex h-full items-center gap-1.5 px-3 text-[11px] font-medium text-muted-foreground/70 transition-colors hover:bg-accent/25 hover:text-foreground cursor-pointer"
+                title="New Terminal"
+                aria-label="New Terminal"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                <span>New Terminal</span>
+              </button>
+            </div>
+          ) : (
+            <>
+              <div
+                className="no-scrollbar flex min-w-0 flex-1 items-stretch overflow-x-auto"
+                role="tablist"
+                aria-label="Terminal sessions"
+              >
+                {sessions.map((session) => {
+                  const isActive = session.id === activeSessionId;
+                  return (
+                    <div
+                      key={session.id}
+                      role="tab"
+                      aria-selected={isActive}
+                      className={cn(
+                        'group relative flex h-full shrink-0 items-center gap-1.5 border-r border-border/40 px-3 text-[11px] font-medium tracking-[-0.005em] transition-colors duration-150 cursor-pointer',
+                        isActive
+                          ? 'bg-background text-foreground'
+                          : 'text-muted-foreground/75 hover:bg-accent/25 hover:text-foreground'
+                      )}
+                      onClick={() => activateSession(session.id)}
+                    >
+                      {isActive && (
+                        <>
+                          <span className="absolute inset-x-0 top-0 h-[2px] bg-primary shadow-[0_0_10px_var(--glow)]" />
+                          <span className="pointer-events-none absolute inset-0 bg-gradient-to-b from-primary/[0.06] via-transparent to-transparent" />
+                        </>
+                      )}
+                      <TerminalIcon
+                        className={cn(
+                          'relative h-3.5 w-3.5 transition-colors',
+                          isActive ? 'text-primary' : 'text-muted-foreground/70'
+                        )}
+                        strokeWidth={1.8}
+                      />
+                      <span className="relative max-w-32 truncate">{session.name}</span>
+                      {!session.isConnected && (
+                        <span
+                          className="relative h-1.5 w-1.5 rounded-full bg-muted-foreground/40"
+                          title="Disconnected"
+                        />
+                      )}
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          closeSession(session.id);
+                        }}
+                        className={cn(
+                          'relative grid h-5 w-5 shrink-0 place-items-center rounded-md transition-all duration-150 hover:bg-accent hover:text-foreground active:scale-90 cursor-pointer',
+                          isActive
+                            ? 'opacity-60 hover:opacity-100'
+                            : 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100'
+                        )}
+                        aria-label={`Close ${session.name}`}
+                        title="Close terminal"
+                      >
+                        <X className="h-2.5 w-2.5" />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+              <div className="flex shrink-0 items-center border-l border-border/40 px-1">
+                <button
+                  type="button"
+                  onClick={newTerminal}
+                  className="grid h-6 w-6 place-items-center rounded-md text-muted-foreground/80 transition-colors hover:bg-accent hover:text-foreground active:scale-90 cursor-pointer"
+                  title="New Terminal"
+                  aria-label="New Terminal"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+      )}
 
       {/* Panel content — terminal stays mounted so sessions/history survive tab switches */}
       <div className="relative min-h-0 flex-1" role="tabpanel">

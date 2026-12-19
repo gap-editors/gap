@@ -37,6 +37,16 @@ function decodeBase64(base64: string): Uint8Array {
   return bytes;
 }
 
+/** Pick the next unused "Terminal N" name so sessions always stay distinguishable. */
+function nextTerminalName(sessions: TerminalSession[]): string {
+  let max = 0;
+  for (const session of sessions) {
+    const match = /^Terminal (\d+)$/.exec(session.name);
+    if (match) max = Math.max(max, Number(match[1]));
+  }
+  return `Terminal ${max + 1}`;
+}
+
 export const useTerminalStore = create<TerminalStore>((set, get) => ({
   sessions: [],
   activeSessionId: null,
@@ -52,7 +62,7 @@ export const useTerminalStore = create<TerminalStore>((set, get) => ({
       const id = crypto.randomUUID();
       const session: TerminalSession = {
         id,
-        name: `Terminal ${get().sessions.length + 1}`,
+        name: nextTerminalName(get().sessions),
         shellId,
         isConnected: true,
         isLoading: false,
