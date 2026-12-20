@@ -17,6 +17,7 @@ import { LSP_SERVER_PRESETS } from '@/lib/lsp-client';
 import { useLspStore, retryLsp } from '@/stores/lsp-store';
 import { Moon, Sun, Monitor, Check, Palette, Keyboard, Languages, PenLine, SlidersHorizontal, RefreshCw } from 'lucide-react';
 import { cn, isMacPlatform, modKeyLabel } from '@/lib/utils';
+import { oklchToRgb } from '@/lib/color';
 import { useEffect, useState } from 'react';
 
 interface SettingsDialogProps {
@@ -288,10 +289,11 @@ export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
                 <div className="flex flex-wrap gap-2">
                   {ACCENT_COLOR_PRESETS.map((preset) => {
                     const isSelected = settings.theme.accentColor.toLowerCase() === preset.name.toLowerCase();
-                    // For Zinc (gray), use 0 chroma to display actual gray
+                    // For Zinc (gray), use 0 chroma to display actual gray.
+                    // rgb() instead of oklch() keeps inline swatches visible on macOS 10.15 WebKit.
                     const bgColor = preset.hue === null
-                      ? 'oklch(0.55 0 0)'
-                      : `oklch(0.6 0.17 ${preset.hue})`;
+                      ? oklchToRgb(0.55, 0, 0)
+                      : oklchToRgb(0.6, 0.17, preset.hue);
                     return (
                       <button
                         key={preset.name}

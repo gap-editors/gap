@@ -15,6 +15,11 @@ export default defineConfig(async () => ({
     },
   },
   clearScreen: false,
+  // Keep the bundle parseable by macOS 10.15's Safari 14 WebKit (Vite's current
+  // default already includes safari14; pin it so future Vite upgrades don't drift).
+  build: {
+    target: ["es2020", "safari14"],
+  },
   server: {
     port: 1420,
     strictPort: true,

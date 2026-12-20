@@ -8,7 +8,7 @@ Open a local folder or connect over SSH to browse files, edit with syntax highli
 - **Local folders & SSH** — open a local folder directly or connect to a remote server; browse, search, edit and manage files through one interface.
 - **File explorer & search** — lazy-loaded tree, drag & drop uploads, inline rename/create, keyboard navigation and debounced project-wide search with highlighted matches.
 - **Code editor** — bundled Monaco (offline, CSP-friendly, no CDN), resizable/persisted panels, Outline panel, toggleable minimap, smooth caret animation and bracket pair guides.
-- **Theme & compatibility safety** — Auto (follows the app theme), **Atom One Dark**, **Atom One Light** and **Dracula**, applied to the editor, terminal and UI. A preflight script shows a readable compatibility screen instead of a silent black window when the system WebView is too old or startup fails.
+- **Theme & compatibility safety** — Auto (follows the app theme), **Atom One Dark**, **Atom One Light** and **Dracula**, applied to the editor, terminal and UI. Polyfills, a transpiled Monaco distribution and a generated legacy stylesheet keep macOS 10.15's WebKit working; incompatible WebViews or startup failures show a readable error screen instead of a silent black window.
 - **Terminal & transfers** — interactive shell tabs for both local folders (native PTY) and SSH sessions, plus SCP/SFTP upload/download progress with auto-dismissing notifications.
 - **Optional Language Server (LSP)** — disabled by default; runs only for local folders. Presets for `clangd`, `typescript-language-server`, `pyright`, `rust-analyzer`, `gopls` and custom commands.
   - Diagnostics, hover documentation, completion, `F12` / `⌘`/`Ctrl+Click` go-to-definition with pointer cursor and underline.
@@ -26,10 +26,10 @@ CI builds and verifies all desktop targets natively:
 | Windows | x64 | Windows 10/11 with WebView2 | `windows-latest` | `x86_64-pc-windows-msvc` |
 | Linux | x64 | Ubuntu 22.04+ (WebKitGTK 4.1) | `ubuntu-22.04` | `x86_64-unknown-linux-gnu` |
 | Linux | arm64 | Ubuntu 22.04+ (WebKitGTK 4.1) | `ubuntu-22.04-arm` | `aarch64-unknown-linux-gnu` |
-| macOS | arm64 (Apple Silicon) | macOS 13.3 Ventura+ | `macos-15` | `aarch64-apple-darwin` |
-| macOS | x86_64 (Intel) | macOS 13.3 Ventura+ | `macos-15-intel` | `x86_64-apple-darwin` |
+| macOS | arm64 (Apple Silicon) | macOS 11 Big Sur+ | `macos-15` | `aarch64-apple-darwin` |
+| macOS | x86_64 (Intel) | macOS 10.15 Catalina+ | `macos-15-intel` | `x86_64-apple-darwin` |
 
-> Desktop only: Android, iOS and 32-bit builds are not supported. macOS 13.3+ is required because the bundled editor stack needs the Safari 16.4 / WebKit feature level.
+> Desktop only: Android, iOS and 32-bit builds are not supported. Intel builds include a WebKit compatibility layer for macOS 10.15's older Safari 14–15.6 WebKit engine.
 
 ## Requirements
 
@@ -84,13 +84,15 @@ pnpm tauri build --target x86_64-pc-windows-msvc
 
 `pnpm build:app` and `pnpm build:intel` use `--bundles app` for quick `.app` builds; `pnpm tauri build` creates the full bundle set configured by `bundle.targets` (Windows MSI/NSIS, Linux `.deb`/`.rpm`/AppImage, macOS `.app`/`.dmg`). Install a target first when building a non-host architecture: `rustup target add <target>`.
 
-### macOS deployment target
+### macOS deployment targets
 
-- **macOS 13.3 Ventura or newer** is required for both Apple Silicon and Intel builds (`bundle.macOS.minimumSystemVersion: 13.3`).
-- Gap uses Monaco 0.55, Tailwind CSS v4 and xterm 6, which require the Safari 16.4 / WebKit feature level shipped with macOS 13.3+. Older macOS versions (including 10.15 Catalina) have an older system WebView and are not supported; macOS blocks installation/launch via `LSMinimumSystemVersion`.
+- **Intel builds** target **macOS 10.15 Catalina+** (`bundle.macOS.minimumSystemVersion: 10.15`); **Apple Silicon builds** require **macOS 11 Big Sur+**.
 - `ssh2` uses vendored OpenSSL, so builds have no Homebrew or other third-party dynamic library dependencies.
-
-If Gap is launched in an unsupported or incomplete WebView anyway, `public/compat.js` runs before the app bundle and shows a readable compatibility screen instead of a silent black window.
+- **Older WebKit compatibility**: macOS 10.15 ships a WebKit engine in the Safari 14–15.6 range (Safari 15.6.1 is the last Catalina release), which lacks several APIs used by Monaco 0.55, xterm 6 and Tailwind CSS v4. Gap handles all of these without downgrading the modern stack:
+  - `public/compat.js` runs before the app bundle and polyfills `MediaQueryList.addEventListener`, `Object.hasOwn`, `WeakRef`, `FinalizationRegistry`, `Array`/`String` `.at()`, `Array.prototype.findLast`/`findLastIndex`, `structuredClone`, `Intl.Segmenter` and `crypto.randomUUID`. xterm falls back to DOM text measurement when `OffscreenCanvas` is unavailable.
+  - `scripts/sync-monaco.mjs` copies Monaco's prebuilt distribution into `public/monaco/vs`, transpiles every JS file to Safari 14 syntax with esbuild (class fields, logical assignment, etc.), rewrites the color-provider RegExp lookbehind that Safari only added in 16.4, and prepends worker-scope polyfills to the `editor`/`css`/`html`/`json`/`ts` worker bundles (which run in a separate realm that `compat.js` cannot reach).
+  - `scripts/build-legacy-css.mjs` runs after Vite and generates `dist/legacy.css` from the Tailwind v4 output: layers are flattened, `oklch()`/`color-mix()` colors are converted to `rgb()`/`rgba()` (including all accent presets and light/dark themes), logical/`inset` properties, individual `translate`/`scale`/`rotate` transforms and flex `gap` get Safari 14 fallbacks, and Safari 14 prefixes/selectors are applied. Old WebKit loads `legacy.css` and disables the prebuilt stylesheet so both sheets never compose transforms twice; modern browsers keep the original CSS.
+  - If a truly incompatible WebView is missing baseline capabilities (e.g. `ResizeObserver`) or startup throws before React mounts, `compat.js` shows a readable error screen instead of a silent black window.
 
 ## CI / CD
 
@@ -135,6 +137,9 @@ src/                         React frontend
   lib/monaco-setup.ts        Bundled workers, diagnostics, CMake/Makefile grammars, snippets
   stores/                    Zustand stores (editor, layout, settings, lsp, terminal, ...)
 src-tauri/                   Rust backend (SSH, SFTP, local FS, PTY, LSP process manager, storage)
+scripts/build-legacy-css.mjs Generate legacy.css for macOS 10.15 / Safari 14 WebKit
+scripts/sync-monaco.mjs     Copy Monaco and transpile/polyfill it for Safari 14
+public/compat.js             Pre-bundle polyfills, legacy CSS loader and readable startup fallbacks
 .github/workflows/build.yml  Multi-platform desktop CI matrix
 ```
 

@@ -45,10 +45,11 @@ export function useTheme() {
     }
   }, [themeMode]);
 
-  // Apply accent color - set hue variable for CSS to use
+  // Apply accent color - legacy.css switches palettes via data-accent; modern CSS uses the hue/chroma variables.
   useEffect(() => {
     const preset = ACCENT_COLOR_PRESETS.find((p) => p.name.toLowerCase() === accentColor.toLowerCase());
     const root = document.documentElement;
+    root.setAttribute('data-accent', accentColor.toLowerCase());
 
     if (preset?.hue === null) {
       // Zinc (gray) - use a hue value but CSS will treat it as neutral

@@ -9,7 +9,7 @@
 
   <body>
     <div id="root"></div>
-    <!-- Must run before the module bundle: shows a readable compatibility screen on old WebViews. -->
+    <!-- Must run before the module bundle: installs WebKit polyfills and loads legacy.css on old WebViews. -->
     <script src="/compat.js"></script>
     <script type="module" src="/src/main.tsx"></script>
   </body>

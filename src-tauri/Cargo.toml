@@ -1,6 +1,6 @@
 [package]
 name = "gap"
-version = "0.1.1"
+version = "0.1.2"
 description = "Gap - Remote SSH Editor"
 authors = ["you"]
 edition = "2021"
@@ -30,3 +30,13 @@ keyring = "3"
 libc = "0.2.186"
 base64 = "0.22.1"
 chrono = "0.4"
+
+# wry 0.55's WKNavigationDelegate overrides the optional
+# webView:navigationAction:didBecomeDownload: and
+# webView:navigationResponse:didBecomeDownload: protocol methods (macOS 11.3+).
+# On macOS 10.15 those selectors are absent from the runtime protocol, and
+# objc2's debug-only protocol check panics in debug builds (`tauri dev`).
+# Release builds already skip that check; disabling debug assertions for objc2
+# in dev makes local development work on Catalina as well.
+[profile.dev.package.objc2]
+debug-assertions = false

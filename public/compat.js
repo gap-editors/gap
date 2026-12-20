@@ -1,19 +1,332 @@
 /*
- * Startup compatibility guard for Gap.
+ * Startup compatibility layer for Gap.
  *
- * Runs as a classic script before the application module bundle. Old WebKit
- * builds (e.g. macOS 10.15's Safari 14 engine) cannot parse/apply Tailwind v4
- * CSS or run Monaco 0.55 / xterm 6, which previously caused a silent black
- * screen. Detect the required capabilities up front and show a readable,
- * self-contained message instead.
+ * Runs as a classic script before the application module bundle.
+ * - Installs small polyfills required by Monaco 0.55 / the app on older
+ *   WebKit (Safari 14 / macOS 10.15): MediaQueryList.addEventListener,
+ *   Object.hasOwn, WeakRef, FinalizationRegistry, Array/String.at,
+ *   Array.findLast/findLastIndex, structuredClone, Intl.Segmenter and
+ *   crypto.randomUUID.
+ * - Detects modern CSS support (oklch, color-mix, @layer, :has) and loads the
+ *   generated /legacy.css stylesheet when needed.
+ * - Shows a readable compatibility screen instead of a silent black window
+ *   when truly required capabilities are missing or startup fails before mount.
  *
- * Keep this file ES5-compatible and dependency-free so it can still run when
- * the modern app bundle cannot.
+ * Keep this file ES5-compatible and dependency-free.
  */
 (function () {
   'use strict';
 
   var screenEl = null;
+
+  // ---- Polyfills (must run before any module executes) ----
+
+  function installPolyfills() {
+    if (typeof window.matchMedia === 'function') {
+      var originalMatchMedia = window.matchMedia;
+      var wrappedMatchMedia = function (query) {
+        var mql = originalMatchMedia.call(window, query);
+        try {
+          if (mql && typeof mql.addEventListener !== 'function') {
+            mql.addEventListener = function (type, listener) {
+              if (type === 'change' && typeof mql.addListener === 'function') {
+                mql.addListener(listener);
+              }
+            };
+          }
+          if (mql && typeof mql.removeEventListener !== 'function') {
+            mql.removeEventListener = function (type, listener) {
+              if (type === 'change' && typeof mql.removeListener === 'function') {
+                mql.removeListener(listener);
+              }
+            };
+          }
+        } catch (e) {
+          // Ignore non-extensible MediaQueryList implementations.
+        }
+        return mql;
+      };
+      try {
+        window.matchMedia = wrappedMatchMedia;
+      } catch (e) {
+        // Ignore read-only matchMedia implementations.
+      }
+    }
+
+    if (typeof Object.hasOwn !== 'function') {
+      Object.hasOwn = function (object, key) {
+        if (object === null || object === undefined) {
+          throw new TypeError('Cannot convert undefined or null to object');
+        }
+        return Object.prototype.hasOwnProperty.call(Object(object), key);
+      };
+    }
+
+    if (typeof window.WeakRef !== 'function') {
+      var WeakRefShim = function (target) {
+        if (!(this instanceof WeakRefShim)) {
+          throw new TypeError("Failed to construct 'WeakRef': Please use the 'new' operator");
+        }
+        this._target = target;
+      };
+      WeakRefShim.prototype.deref = function () {
+        return this._target;
+      };
+      try {
+        window.WeakRef = WeakRefShim;
+      } catch (e) {
+        // Ignore.
+      }
+    }
+
+    if (window.crypto && typeof window.crypto.randomUUID !== 'function') {
+      var randomUUID = function () {
+        var bytes = new Uint8Array(16);
+        window.crypto.getRandomValues(bytes);
+        bytes[6] = (bytes[6] & 0x0f) | 0x40;
+        bytes[8] = (bytes[8] & 0x3f) | 0x80;
+        var hex = [];
+        for (var i = 0; i < 16; i++) {
+          hex.push((bytes[i] + 0x100).toString(16).slice(1));
+        }
+        var value = hex.join('');
+        return (
+          value.slice(0, 8) +
+          '-' +
+          value.slice(8, 12) +
+          '-' +
+          value.slice(12, 16) +
+          '-' +
+          value.slice(16, 20) +
+          '-' +
+          value.slice(20)
+        );
+      };
+      try {
+        Object.defineProperty(window.crypto, 'randomUUID', {
+          value: randomUUID,
+          configurable: true,
+          writable: true,
+        });
+      } catch (e) {
+        try {
+          window.crypto.randomUUID = randomUUID;
+        } catch (e2) {
+          // Ignore.
+        }
+      }
+    }
+
+    function defineMethod(target, name, fn) {
+      try {
+        Object.defineProperty(target, name, { value: fn, configurable: true, writable: true });
+      } catch (e) {
+        try {
+          target[name] = fn;
+        } catch (e2) {
+          // Ignore read-only built-ins.
+        }
+      }
+    }
+
+    function toInteger(value) {
+      var number = Number(value);
+      if (isNaN(number) || number === 0 || !isFinite(number)) {
+        return number === Infinity ? Infinity : number === -Infinity ? -Infinity : 0;
+      }
+      return number < 0 ? Math.ceil(number) : Math.floor(number);
+    }
+
+    if (typeof Array.prototype.at !== 'function') {
+      defineMethod(Array.prototype, 'at', function (index) {
+        var n = toInteger(index);
+        if (n < 0) n += this.length;
+        if (n < 0 || n >= this.length) return undefined;
+        return this[n];
+      });
+    }
+
+    if (typeof String.prototype.at !== 'function') {
+      defineMethod(String.prototype, 'at', function (index) {
+        var n = toInteger(index);
+        if (n < 0) n += this.length;
+        if (n < 0 || n >= this.length) return undefined;
+        return this.charAt(n);
+      });
+    }
+
+    if (typeof Array.prototype.findLast !== 'function') {
+      defineMethod(Array.prototype, 'findLast', function (predicate, thisArg) {
+        for (var i = this.length - 1; i >= 0; i--) {
+          if (predicate.call(thisArg, this[i], i, this)) return this[i];
+        }
+        return undefined;
+      });
+    }
+
+    if (typeof Array.prototype.findLastIndex !== 'function') {
+      defineMethod(Array.prototype, 'findLastIndex', function (predicate, thisArg) {
+        for (var i = this.length - 1; i >= 0; i--) {
+          if (predicate.call(thisArg, this[i], i, this)) return i;
+        }
+        return -1;
+      });
+    }
+
+    if (typeof window.FinalizationRegistry !== 'function') {
+      var FinalizationRegistryShim = function (cleanupCallback) {
+        if (typeof cleanupCallback !== 'function') {
+          throw new TypeError('FinalizationRegistry requires a cleanup callback');
+        }
+        this._cleanup = cleanupCallback;
+      };
+      FinalizationRegistryShim.prototype.register = function () {};
+      FinalizationRegistryShim.prototype.unregister = function () {};
+      try {
+        window.FinalizationRegistry = FinalizationRegistryShim;
+      } catch (e) {
+        // Ignore.
+      }
+    }
+
+    if (typeof window.structuredClone !== 'function') {
+      var cloneValue = function (value, seen) {
+        if (value === null || typeof value !== 'object') return value;
+        if (seen.has(value)) return seen.get(value);
+        if (value instanceof Date) return new Date(value.getTime());
+        if (value instanceof RegExp) return new RegExp(value.source, value.flags || '');
+        if (typeof ArrayBuffer !== 'undefined' && value instanceof ArrayBuffer) return value.slice(0);
+        if (typeof ArrayBuffer !== 'undefined' && ArrayBuffer.isView && ArrayBuffer.isView(value)) {
+          var copiedBuffer = cloneValue(value.buffer, seen);
+          if (typeof DataView !== 'undefined' && value instanceof DataView) {
+            return new DataView(copiedBuffer, value.byteOffset, value.byteLength);
+          }
+          return new value.constructor(copiedBuffer, value.byteOffset, value.length);
+        }
+        if (value instanceof Map) {
+          var mapCopy = new Map();
+          seen.set(value, mapCopy);
+          value.forEach(function (item, key) {
+            mapCopy.set(cloneValue(key, seen), cloneValue(item, seen));
+          });
+          return mapCopy;
+        }
+        if (value instanceof Set) {
+          var setCopy = new Set();
+          seen.set(value, setCopy);
+          value.forEach(function (item) {
+            setCopy.add(cloneValue(item, seen));
+          });
+          return setCopy;
+        }
+        if (Array.isArray(value)) {
+          var arrayCopy = [];
+          seen.set(value, arrayCopy);
+          for (var i = 0; i < value.length; i++) {
+            if (i in value) arrayCopy[i] = cloneValue(value[i], seen);
+          }
+          arrayCopy.length = value.length;
+          return arrayCopy;
+        }
+        var objectCopy = {};
+        seen.set(value, objectCopy);
+        var keys = Object.keys(value);
+        for (var j = 0; j < keys.length; j++) {
+          objectCopy[keys[j]] = cloneValue(value[keys[j]], seen);
+        }
+        return objectCopy;
+      };
+      var structuredCloneShim = function (value) {
+        return cloneValue(value, new WeakMap());
+      };
+      try {
+        window.structuredClone = structuredCloneShim;
+      } catch (e) {
+        // Ignore.
+      }
+    }
+
+    if (typeof Intl !== 'undefined' && typeof Intl.Segmenter !== 'function') {
+      var SegmenterShim = function (locales, options) {
+        this._granularity = options && options.granularity ? String(options.granularity) : 'grapheme';
+      };
+      SegmenterShim.prototype.resolvedOptions = function () {
+        return { locale: 'en', granularity: this._granularity };
+      };
+      SegmenterShim.prototype.segment = function (input) {
+        var text = String(input);
+        var segments = [];
+        var i;
+        if (this._granularity === 'grapheme') {
+          i = 0;
+          while (i < text.length) {
+            var code = text.charCodeAt(i);
+            var size = code >= 0xd800 && code <= 0xdbff && i + 1 < text.length ? 2 : 1;
+            segments.push({ segment: text.slice(i, i + size), index: i, input: text, isWordLike: false });
+            i += size;
+          }
+        } else if (this._granularity === 'word') {
+          var wordPattern = /[A-Za-z0-9_\u00c0-\uffff]+|\s+|[^\sA-Za-z0-9_\u00c0-\uffff]/g;
+          var match;
+          while ((match = wordPattern.exec(text))) {
+            segments.push({
+              segment: match[0],
+              index: match.index,
+              input: text,
+              isWordLike: /^[A-Za-z0-9_\u00c0-\uffff]/.test(match[0]),
+            });
+          }
+        } else {
+          var start = 0;
+          for (i = 0; i < text.length; i++) {
+            if (text.charAt(i) === '.' || text.charAt(i) === '!' || text.charAt(i) === '?') {
+              segments.push({ segment: text.slice(start, i + 1), index: start, input: text, isWordLike: false });
+              start = i + 1;
+            }
+          }
+          if (start < text.length) {
+            segments.push({ segment: text.slice(start), index: start, input: text, isWordLike: false });
+          }
+        }
+        var result = {
+          containing: function (index) {
+            for (var k = 0; k < segments.length; k++) {
+              var item = segments[k];
+              if (index >= item.index && index < item.index + item.segment.length) return item;
+            }
+            return undefined;
+          },
+        };
+        if (typeof Symbol !== 'undefined' && Symbol.iterator) {
+          result[Symbol.iterator] = function () {
+            var nextIndex = 0;
+            var iterator = {
+              next: function () {
+                if (nextIndex >= segments.length) return { value: undefined, done: true };
+                return { value: segments[nextIndex++], done: false };
+              },
+            };
+            if (Symbol.iterator) iterator[Symbol.iterator] = function () { return iterator; };
+            return iterator;
+          };
+        }
+        return result;
+      };
+      SegmenterShim.supportedLocalesOf = function (locales) {
+        if (typeof locales === 'string') return [locales];
+        return Array.isArray(locales) ? locales.slice() : [];
+      };
+      try {
+        Intl.Segmenter = SegmenterShim;
+      } catch (e) {
+        // Ignore.
+      }
+    }
+  }
+
+  installPolyfills();
+
+  // ---- Readable fallback screen (self-contained CSS; no Tailwind dependency) ----
 
   function ensureStyle() {
     if (document.getElementById('gap-compat-style')) return;
@@ -29,7 +342,7 @@
       '#gap-compat-screen pre{margin:12px 0 0;padding:10px 12px;background:#0e131c;border:1px solid #242d3d;border-radius:8px;color:#c8d2e3;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px;line-height:1.55;white-space:pre-wrap;word-break:break-word;max-height:180px;overflow:auto;}',
       '#gap-compat-screen .gap-compat-actions{margin-top:18px;display:flex;justify-content:flex-end;}',
       '#gap-compat-screen button{appearance:none;-webkit-appearance:none;border:1px solid #3a4760;background:#243149;color:#f3f6fb;border-radius:8px;padding:8px 14px;font-size:13px;font-weight:500;cursor:pointer;}',
-      '#gap-compat-screen button:hover{background:#2d3c57;}'
+      '#gap-compat-screen button:hover{background:#2d3c57;}',
     ].join('\n');
     (document.head || document.documentElement).appendChild(style);
   }
@@ -85,7 +398,7 @@
     buildScreen(
       'unsupported',
       'Gap requires a newer system WebView',
-      'This system WebView is missing features required by Gap (Monaco 0.55, Tailwind CSS v4 and xterm 6). On macOS, Gap requires macOS 13.3 Ventura or later. Windows requires a current WebView2 runtime; Linux requires a recent WebKitGTK 4.1.',
+      'This system WebView is missing capabilities required by Gap. Gap supports macOS 10.15 Catalina or newer (WebKit 15609+), Windows with a current WebView2 runtime, and Linux with WebKitGTK 4.1.',
       ['Missing capabilities:\n- ' + missing.join('\n- ')]
     );
   }
@@ -100,19 +413,15 @@
     );
   }
 
-  function probeMatchMediaListener() {
-    try {
-      if (typeof window.matchMedia !== 'function') return false;
-      var query = window.matchMedia('(min-width: 0px)');
-      return !!query && typeof query.addEventListener === 'function';
-    } catch (e) {
-      return false;
-    }
-  }
+  // ---- CSS capability detection + legacy stylesheet loading ----
 
   function probeCssSupports(property, value) {
     try {
-      return typeof CSS !== 'undefined' && typeof CSS.supports === 'function' && CSS.supports(property, value);
+      return (
+        typeof CSS !== 'undefined' &&
+        typeof CSS.supports === 'function' &&
+        CSS.supports(property, value)
+      );
     } catch (e) {
       return false;
     }
@@ -144,14 +453,6 @@
     }
   }
 
-  function probeRandomUuid() {
-    try {
-      return typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function';
-    } catch (e) {
-      return false;
-    }
-  }
-
   function probeHasSelector() {
     var parent = null;
     try {
@@ -165,18 +466,61 @@
     }
   }
 
+  function cssNeedsLegacy() {
+    if (typeof CSS === 'undefined' || typeof CSS.supports !== 'function') return true;
+    if (!probeCssSupports('color', 'oklch(0.5 0.1 200)')) return true;
+    if (!probeCssSupports('color', 'color-mix(in oklab, red 50%, blue)')) return true;
+    if (!probeHasSelector()) return true;
+    if (!probeCssLayer()) return true;
+    return false;
+  }
+
+  function loadLegacyCss() {
+    window.__GAP_LEGACY_CSS__ = true;
+    if (document.getElementById('gap-legacy-css')) return;
+    // legacy.css is a complete replacement for the modern Tailwind/Monaco
+    // bundle. Disable the prebuilt stylesheet so old WebKit (which ignores
+    // @layer rules) and partially-modern WebKit (which understands some
+    // individual transform/animation rules) never apply both sheets and
+    // compose transforms twice.
+    var modernLinks = document.querySelectorAll('link[rel="stylesheet"]');
+    for (var i = 0; i < modernLinks.length; i++) {
+      var modernLink = modernLinks[i];
+      if (modernLink.id === 'gap-legacy-css') continue;
+      try {
+        modernLink.disabled = true;
+        modernLink.setAttribute('data-gap-disabled', 'true');
+      } catch (e) {
+        // Ignore stylesheets that cannot be disabled.
+      }
+    }
+    var link = document.createElement('link');
+    link.id = 'gap-legacy-css';
+    link.rel = 'stylesheet';
+    link.href = '/legacy.css';
+    (document.head || document.documentElement).appendChild(link);
+  }
+
+  // ---- Capability check (only truly required, un-polyfillable APIs) ----
+
   function runCapabilityChecks() {
     var missing = [];
-    if (!probeMatchMediaListener()) missing.push('MediaQueryList.addEventListener');
-    if (typeof Object.hasOwn !== 'function') missing.push('Object.hasOwn');
-    if (typeof WeakRef !== 'function') missing.push('WeakRef');
+    if (typeof window.matchMedia !== 'function') {
+      missing.push('window.matchMedia');
+    } else {
+      try {
+        var mql = window.matchMedia('(min-width: 0px)');
+        if (!mql || typeof mql.addEventListener !== 'function') missing.push('MediaQueryList.addEventListener');
+      } catch (e) {
+        missing.push('window.matchMedia');
+      }
+    }
     if (typeof ResizeObserver !== 'function') missing.push('ResizeObserver');
-    if (typeof OffscreenCanvas !== 'function') missing.push('OffscreenCanvas');
-    if (!probeRandomUuid()) missing.push('crypto.randomUUID');
-    if (!probeCssSupports('color', 'oklch(0.5 0.1 200)')) missing.push('CSS oklch()');
-    if (!probeCssSupports('color', 'color-mix(in oklab, red 50%, blue)')) missing.push('CSS color-mix()');
-    if (!probeHasSelector()) missing.push('CSS :has()');
-    if (!probeCssLayer()) missing.push('CSS @layer');
+    if (!window.crypto || typeof window.crypto.getRandomValues !== 'function') {
+      missing.push('crypto.getRandomValues');
+    } else if (typeof window.crypto.randomUUID !== 'function') {
+      missing.push('crypto.randomUUID');
+    }
     return missing;
   }
 
@@ -184,10 +528,14 @@
 
   var missing = runCapabilityChecks();
   if (missing.length > 0) {
-    // Keep the specific compatibility screen; startup errors below must not replace it.
+    window.__GAP_UNSUPPORTED__ = true;
     window.__GAP_COMPAT_MISSING__ = missing;
     showUnsupported(missing);
     return;
+  }
+
+  if (cssNeedsLegacy()) {
+    loadLegacyCss();
   }
 
   // Catch module-evaluation or early startup failures before React mounts.
