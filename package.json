@@ -1,7 +1,7 @@
 {
   "name": "gap",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.1.1",
   "type": "module",
   "scripts": {
     "dev": "node scripts/sync-monaco.mjs && vite",

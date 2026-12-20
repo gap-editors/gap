@@ -8,7 +8,7 @@ Open a local folder or connect over SSH to browse files, edit with syntax highli
 - **Local folders & SSH** — open a local folder directly or connect to a remote server; browse, search, edit and manage files through one interface.
 - **File explorer & search** — lazy-loaded tree, drag & drop uploads, inline rename/create, keyboard navigation and debounced project-wide search with highlighted matches.
 - **Code editor** — bundled Monaco (offline, CSP-friendly, no CDN), resizable/persisted panels, Outline panel, toggleable minimap, smooth caret animation and bracket pair guides.
-- **Themes** — Auto (follows the app theme), **Atom One Dark**, **Atom One Light** and **Dracula**, applied to the editor, terminal and UI.
+- **Theme & compatibility safety** — Auto (follows the app theme), **Atom One Dark**, **Atom One Light** and **Dracula**, applied to the editor, terminal and UI. A preflight script shows a readable compatibility screen instead of a silent black window when the system WebView is too old or startup fails.
 - **Terminal & transfers** — interactive shell tabs for both local folders (native PTY) and SSH sessions, plus SCP/SFTP upload/download progress with auto-dismissing notifications.
 - **Optional Language Server (LSP)** — disabled by default; runs only for local folders. Presets for `clangd`, `typescript-language-server`, `pyright`, `rust-analyzer`, `gopls` and custom commands.
   - Diagnostics, hover documentation, completion, `F12` / `⌘`/`Ctrl+Click` go-to-definition with pointer cursor and underline.
@@ -21,15 +21,15 @@ Open a local folder or connect over SSH to browse files, edit with syntax highli
 
 CI builds and verifies all desktop targets natively:
 
-| OS | Architecture | Runner | Rust target |
-| --- | --- | --- | --- |
-| Windows | x64 | `windows-latest` | `x86_64-pc-windows-msvc` |
-| Linux | x64 | `ubuntu-22.04` | `x86_64-unknown-linux-gnu` |
-| Linux | arm64 | `ubuntu-22.04-arm` | `aarch64-unknown-linux-gnu` |
-| macOS | arm64 (Apple Silicon) | `macos-15` | `aarch64-apple-darwin` |
-| macOS | x86_64 (Intel) | `macos-15-intel` | `x86_64-apple-darwin` |
+| OS | Architecture | Minimum | Runner | Rust target |
+| --- | --- | --- | --- | --- |
+| Windows | x64 | Windows 10/11 with WebView2 | `windows-latest` | `x86_64-pc-windows-msvc` |
+| Linux | x64 | Ubuntu 22.04+ (WebKitGTK 4.1) | `ubuntu-22.04` | `x86_64-unknown-linux-gnu` |
+| Linux | arm64 | Ubuntu 22.04+ (WebKitGTK 4.1) | `ubuntu-22.04-arm` | `aarch64-unknown-linux-gnu` |
+| macOS | arm64 (Apple Silicon) | macOS 13.3 Ventura+ | `macos-15` | `aarch64-apple-darwin` |
+| macOS | x86_64 (Intel) | macOS 13.3 Ventura+ | `macos-15-intel` | `x86_64-apple-darwin` |
 
-> Desktop only: Android, iOS and 32-bit builds are not supported.
+> Desktop only: Android, iOS and 32-bit builds are not supported. macOS 13.3+ is required because the bundled editor stack needs the Safari 16.4 / WebKit feature level.
 
 ## Requirements
 
@@ -84,13 +84,13 @@ pnpm tauri build --target x86_64-pc-windows-msvc
 
 `pnpm build:app` and `pnpm build:intel` use `--bundles app` for quick `.app` builds; `pnpm tauri build` creates the full bundle set configured by `bundle.targets` (Windows MSI/NSIS, Linux `.deb`/`.rpm`/AppImage, macOS `.app`/`.dmg`). Install a target first when building a non-host architecture: `rustup target add <target>`.
 
-### macOS deployment targets
+### macOS deployment target
 
-- **Intel builds** target **macOS 10.15 Catalina+** (`bundle.macOS.minimumSystemVersion: 10.15`).
-- **Apple Silicon builds** target **macOS 11 Big Sur+**.
+- **macOS 13.3 Ventura or newer** is required for both Apple Silicon and Intel builds (`bundle.macOS.minimumSystemVersion: 13.3`).
+- Gap uses Monaco 0.55, Tailwind CSS v4 and xterm 6, which require the Safari 16.4 / WebKit feature level shipped with macOS 13.3+. Older macOS versions (including 10.15 Catalina) have an older system WebView and are not supported; macOS blocks installation/launch via `LSMinimumSystemVersion`.
 - `ssh2` uses vendored OpenSSL, so builds have no Homebrew or other third-party dynamic library dependencies.
 
-> Note: the UI uses Tailwind CSS v4. On Catalina's older WebKit some translucent/gradient effects may degrade slightly; functionality is unaffected.
+If Gap is launched in an unsupported or incomplete WebView anyway, `public/compat.js` runs before the app bundle and shows a readable compatibility screen instead of a silent black window.
 
 ## CI / CD
 
@@ -105,8 +105,8 @@ pnpm tauri build --target x86_64-pc-windows-msvc
 To publish a release, bump the version consistently in `package.json`, `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml`, then tag and push:
 
 ```bash
-git tag -a v0.1.0 -m "Gap v0.1.0"
-git push origin v0.1.0
+git tag -a v0.1.1 -m "Gap v0.1.1"
+git push origin v0.1.1
 ```
 
 Expected assets: Windows x64 `.msi` / NSIS `-setup.exe`, Linux x64 and arm64 `.deb` / `.rpm` / `.AppImage`, macOS arm64 and Intel `.dmg` / `.app.tar.gz`. Builds are currently unsigned; macOS may require right-click → Open and Windows may show a SmartScreen prompt.

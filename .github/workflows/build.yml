@@ -69,7 +69,7 @@ jobs:
               gh api -X DELETE "repos/${GITHUB_REPOSITORY}/releases/${draft_id}"
             done <<< "$draft_ids"
 
-            body="$(printf 'Desktop release **Gap %s**.\n\n### Downloads\n- **Windows x64**: `.msi` or NSIS `-setup.exe`\n- **Linux x64 / arm64**: `.deb`, `.rpm`, `.AppImage`\n- **macOS arm64 / Intel**: `.dmg` (macOS 11+ Apple Silicon, macOS 10.15+ Intel)\n\n> Builds are unsigned; macOS may require right-click -> Open and Windows may show a SmartScreen prompt.' "$TAG_NAME")"
+            body="$(printf 'Desktop release **Gap %s**.\n\n**Requires macOS 13.3 Ventura or newer** (both Apple Silicon and Intel). Older macOS versions are not supported by the bundled WebKit-dependent UI stack.\n\n### Downloads\n- **Windows x64**: `.msi` or NSIS `-setup.exe`\n- **Linux x64 / arm64**: `.deb`, `.rpm`, `.AppImage`\n- **macOS 13.3+ arm64 / Intel**: `.dmg`\n\n> Builds are unsigned; macOS may require right-click -> Open and Windows may show a SmartScreen prompt.' "$TAG_NAME")"
             release_id="$(gh api -X POST "repos/${GITHUB_REPOSITORY}/releases" \
               -f tag_name="$TAG_NAME" \
               -f name="Gap ${TAG_NAME}" \
